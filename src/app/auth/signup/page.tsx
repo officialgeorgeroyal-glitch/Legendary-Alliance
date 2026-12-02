@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Shield, Lock, Mail, User, Eye, EyeOff, AlertCircle, CheckCircle2, ArrowRight } from 'lucide-react';
+import { Shield, Lock, Mail, User, MapPin, Globe, Eye, EyeOff, AlertCircle, CheckCircle2, ArrowRight } from 'lucide-react';
 import TermsModal from '@/components/TermsModal';
 import { createClient } from '@/lib/supabase/client';
 
@@ -13,6 +13,8 @@ export default function SignupPage() {
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [city, setCity] = useState('');
+  const [country, setCountry] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -32,8 +34,8 @@ export default function SignupPage() {
     e.preventDefault();
     setError(null);
 
-    if (!fullName || !email || !password || !confirmPassword) {
-      setError('Please fill in all required fields.');
+    if (!fullName.trim() || !email.trim() || !city.trim() || !country.trim() || !password || !confirmPassword) {
+      setError('Please fill in all required fields including city and country.');
       return;
     }
 
@@ -69,11 +71,13 @@ export default function SignupPage() {
 
     try {
       const { data, error: signupError } = await supabase.auth.signUp({
-        email,
+        email: email.trim(),
         password,
         options: {
           data: {
-            full_name: fullName,
+            full_name: fullName.trim(),
+            city: city.trim(),
+            country: country.trim(),
           },
         },
       });
@@ -85,6 +89,18 @@ export default function SignupPage() {
           return;
         }
         throw signupError;
+      }
+
+      // Sync profile fields if session is active immediately
+      if (data.user && data.session) {
+        await supabase
+          .from('profiles')
+          .update({
+            full_name: fullName.trim(),
+            city: city.trim(),
+            country: country.trim(),
+          })
+          .eq('id', data.user.id);
       }
 
       // Record terms acceptance
@@ -171,6 +187,45 @@ export default function SignupPage() {
                 placeholder="you@domain.com"
                 className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-gold-500 transition-colors"
               />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                City
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                  <MapPin className="w-4 h-4" />
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g. Lisbon"
+                  className="w-full pl-10 pr-3 py-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-gold-500 transition-colors"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                Country
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                  <Globe className="w-4 h-4" />
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                  placeholder="e.g. Portugal"
+                  className="w-full pl-10 pr-3 py-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-gold-500 transition-colors"
+                />
+              </div>
             </div>
           </div>
 

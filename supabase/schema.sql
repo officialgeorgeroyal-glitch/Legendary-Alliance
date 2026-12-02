@@ -32,7 +32,7 @@ create table if not exists public.proposal_votes (
   id uuid primary key default uuid_generate_v4(),
   proposal_id uuid not null references public.asset_proposals(id) on delete cascade,
   member_id uuid not null references public.profiles(id) on delete cascade,
-  choice text not null check (choice in ('for', 'against')),
+  choice text not null check (choice in ('for', 'against', 'abstain')),
   created_at timestamptz not null default now(),
   unique (proposal_id, member_id)
 );
@@ -80,16 +80,79 @@ create table if not exists public.conference_rooms (
   created_at timestamptz not null default now()
 );
 
--- 6. Member Contributions & Referrals
+-- 6. Member Contributions & Capital Pledges
 create table if not exists public.contributions (
   id uuid primary key default uuid_generate_v4(),
   member_id uuid not null references public.profiles(id) on delete cascade,
+  proposal_id uuid references public.asset_proposals(id) on delete set null,
   recipient_name text not null,
-  amount_eur numeric(12,2) not null,
+  amount_eur numeric(12,2) not null check (amount_eur > 0),
   purpose text not null,
   status text not null default 'Completed',
   created_at timestamptz not null default now()
 );
+
+create table if not exists public.capital_pledges (
+  id uuid primary key default uuid_generate_v4(),
+  member_id uuid not null references public.profiles(id) on delete cascade,
+  proposal_id uuid not null references public.asset_proposals(id) on delete cascade,
+  amount_eur numeric(14,2) not null check (amount_eur > 0),
+  status text not null default 'Pledged' check (status in ('Pledged', 'Escrowed', 'Committed', 'Cancelled', 'Refunded')),
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 7. Automatic Profile Creation on Auth Signup
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  generated_referral text;
+  resolved_name text;
+begin
+  generated_referral := 'LA-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
+  resolved_name := coalesce(
+    nullif(trim(new.raw_user_meta_data->>'full_name'), ''),
+    nullif(split_part(coalesce(new.email, ''), '@', 1), ''),
+    'Alliance Member'
+  );
+
+  insert into public.profiles (
+    id,
+    full_name,
+    email,
+    city,
+    country,
+    loyalty_points,
+    loyalty_tier,
+    kyc_status,
+    referral_code
+  )
+  values (
+    new.id,
+    resolved_name,
+    coalesce(new.email, new.id::text || '@member.legendaryalliance.local'),
+    nullif(trim(new.raw_user_meta_data->>'city'), ''),
+    nullif(trim(new.raw_user_meta_data->>'country'), ''),
+    0,
+    'Bronze',
+    'Pending',
+    generated_referral
+  )
+  on conflict (id) do nothing;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
 
 -- Enable Row Level Security
 alter table public.profiles enable row level security;
@@ -100,12 +163,121 @@ alter table public.member_followed_teams enable row level security;
 alter table public.chat_messages enable row level security;
 alter table public.conference_rooms enable row level security;
 alter table public.contributions enable row level security;
+alter table public.capital_pledges enable row level security;
 
--- Basic Authenticated Read/Write Policies
-create policy "Public read proposals" on public.asset_proposals for select using (true);
-create policy "Authenticated create proposals" on public.asset_proposals for insert with check (auth.role() = 'authenticated');
-create policy "Authenticated vote" on public.proposal_votes for all using (auth.uid() = member_id);
+-- RLS Policies: Profiles (own row read/update only)
+drop policy if exists "Authenticated read own profile" on public.profiles;
+create policy "Authenticated read own profile"
+  on public.profiles for select
+  to authenticated
+  using (auth.uid() = id);
+
+drop policy if exists "Authenticated update own profile" on public.profiles;
+create policy "Authenticated update own profile"
+  on public.profiles for update
+  to authenticated
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+-- RLS Policies: Asset Proposals
+drop policy if exists "Public read proposals" on public.asset_proposals;
+drop policy if exists "Authenticated read proposals" on public.asset_proposals;
+create policy "Authenticated read proposals"
+  on public.asset_proposals for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Authenticated create proposals" on public.asset_proposals;
+drop policy if exists "Authenticated create own proposals" on public.asset_proposals;
+create policy "Authenticated create own proposals"
+  on public.asset_proposals for insert
+  to authenticated
+  with check (auth.uid() = proposed_by);
+
+drop policy if exists "Authenticated update own active proposals" on public.asset_proposals;
+create policy "Authenticated update own active proposals"
+  on public.asset_proposals for update
+  to authenticated
+  using (
+    auth.uid() = proposed_by
+    and status in ('Due Diligence', 'Active Vote')
+  )
+  with check (
+    auth.uid() = proposed_by
+    and status in ('Due Diligence', 'Active Vote')
+  );
+
+-- RLS Policies: Proposal Votes (read totals + cast/update/delete own vote)
+drop policy if exists "Authenticated vote" on public.proposal_votes;
+drop policy if exists "Authenticated read proposal votes" on public.proposal_votes;
+create policy "Authenticated read proposal votes"
+  on public.proposal_votes for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Authenticated cast own vote" on public.proposal_votes;
+create policy "Authenticated cast own vote"
+  on public.proposal_votes for insert
+  to authenticated
+  with check (auth.uid() = member_id);
+
+drop policy if exists "Authenticated update own vote" on public.proposal_votes;
+create policy "Authenticated update own vote"
+  on public.proposal_votes for update
+  to authenticated
+  using (auth.uid() = member_id)
+  with check (auth.uid() = member_id);
+
+drop policy if exists "Authenticated delete own vote" on public.proposal_votes;
+create policy "Authenticated delete own vote"
+  on public.proposal_votes for delete
+  to authenticated
+  using (auth.uid() = member_id);
+
+-- RLS Policies: Contributions & Capital Pledges
+drop policy if exists "Authenticated read own contributions" on public.contributions;
+create policy "Authenticated read own contributions"
+  on public.contributions for select
+  to authenticated
+  using (auth.uid() = member_id);
+
+drop policy if exists "Authenticated create own contributions" on public.contributions;
+create policy "Authenticated create own contributions"
+  on public.contributions for insert
+  to authenticated
+  with check (auth.uid() = member_id);
+
+drop policy if exists "Authenticated read own capital pledges" on public.capital_pledges;
+create policy "Authenticated read own capital pledges"
+  on public.capital_pledges for select
+  to authenticated
+  using (auth.uid() = member_id);
+
+drop policy if exists "Authenticated create own capital pledges" on public.capital_pledges;
+create policy "Authenticated create own capital pledges"
+  on public.capital_pledges for insert
+  to authenticated
+  with check (auth.uid() = member_id);
+
+drop policy if exists "Authenticated update own active capital pledges" on public.capital_pledges;
+create policy "Authenticated update own active capital pledges"
+  on public.capital_pledges for update
+  to authenticated
+  using (
+    auth.uid() = member_id
+    and status in ('Pledged', 'Escrowed')
+  )
+  with check (auth.uid() = member_id);
+
+-- RLS Policies: News, Conferences & Chat
+drop policy if exists "Public read news" on public.news_briefs;
 create policy "Public read news" on public.news_briefs for select using (true);
+
+drop policy if exists "Public read conferences" on public.conference_rooms;
 create policy "Public read conferences" on public.conference_rooms for select using (true);
+
+drop policy if exists "Authenticated chat read" on public.chat_messages;
 create policy "Authenticated chat read" on public.chat_messages for select using (auth.role() = 'authenticated');
+
+drop policy if exists "Authenticated chat insert" on public.chat_messages;
 create policy "Authenticated chat insert" on public.chat_messages for insert with check (auth.role() = 'authenticated');

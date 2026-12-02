@@ -11,6 +11,7 @@ export function getSupabaseEnvConfig(): SupabaseEnvConfig {
     '';
   const anonKey =
     (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_SUPABASE_ANON_KEY) ||
+    (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY) ||
     (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_SUPABASE_ANON_KEY) ||
     '';
 

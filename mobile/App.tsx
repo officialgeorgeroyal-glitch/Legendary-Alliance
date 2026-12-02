@@ -25,25 +25,25 @@ import {
   SEED_CHAT_MESSAGES,
   SEED_CONFERENCES,
 } from '../src/lib/communityHub';
-import { getSupabaseEnvConfig } from '../src/lib/supabaseBridge';
+import { isMobileSupabaseConfigured } from './lib/supabase';
+import MemberPortal from './components/MemberPortal';
+import ProposalsHub from './components/ProposalsHub';
 
-type MobileTab = 'Proposals' | 'News' | 'Clubs' | 'Chat' | 'Live';
+type MobileTab = 'Proposals' | 'News' | 'Clubs' | 'Chat' | 'Live' | 'Profile';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<MobileTab>('Proposals');
-  const [proposals, setProposals] = useState(SEED_PROPOSALS);
+  const [isSignedIn, setIsSignedIn] = useState(false);
   const [teams, setTeams] = useState(SEED_TEAMS);
   const [selectedCity, setSelectedCity] = useState('Lisbon');
   const [messages, setMessages] = useState<ChatMessage[]>(SEED_CHAT_MESSAGES);
   const [draftMsg, setDraftMsg] = useState('');
 
-  const supabaseStatus = getSupabaseEnvConfig().isConfigured
-    ? 'Supabase Live'
+  const supabaseStatus = isMobileSupabaseConfigured
+    ? isSignedIn
+      ? 'Supabase · Signed In'
+      : 'Supabase Live'
     : 'Local Offline Mode';
-
-  const handleVote = (id: string, choice: VoteChoice) => {
-    setProposals((prev) => applyMemberVote(prev, id, choice));
-  };
 
   const handleSendChat = () => {
     const clean = draftMsg.trim();
@@ -74,7 +74,7 @@ export default function App() {
       </View>
 
       <View style={styles.tabRow}>
-        {(['Proposals', 'News', 'Clubs', 'Chat', 'Live'] as MobileTab[]).map((tab) => (
+        {(['Proposals', 'News', 'Clubs', 'Chat', 'Live', 'Profile'] as MobileTab[]).map((tab) => (
           <TouchableOpacity
             key={tab}
             onPress={() => setActiveTab(tab)}
@@ -86,37 +86,7 @@ export default function App() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {activeTab === 'Proposals' &&
-          proposals.map((item) => {
-            const approval = calculateApprovalPercentage(item.votesFor, item.votesAgainst);
-            return (
-              <View key={item.id} style={styles.card}>
-                <Text style={styles.badge}>{item.category}</Text>
-                <Text style={styles.cardTitle}>{item.title}</Text>
-                <Text style={styles.cardBody}>{item.summary}</Text>
-                <Text style={styles.meta}>
-                  {item.location} · EUR {item.targetBudgetEur.toLocaleString()} · {approval}% Approval
-                </Text>
-                <View style={styles.voteRow}>
-                  <TouchableOpacity
-                    onPress={() => handleVote(item.id, 'for')}
-                    style={[styles.voteBtn, item.userVote === 'for' && styles.voteForActive]}
-                  >
-                    <Text style={styles.voteBtnText}>Vote For ({item.votesFor})</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => handleVote(item.id, 'against')}
-                    style={[
-                      styles.voteBtn,
-                      item.userVote === 'against' && styles.voteAgainstActive,
-                    ]}
-                  >
-                    <Text style={styles.voteBtnText}>Against ({item.votesAgainst})</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            );
-          })}
+        {activeTab === 'Proposals' && <ProposalsHub isSignedIn={isSignedIn} />}
 
         {activeTab === 'News' &&
           SEED_NEWS_BRIEFS.map((brief) => (
@@ -208,6 +178,8 @@ export default function App() {
               </Text>
             </View>
           ))}
+
+        {activeTab === 'Profile' && <MemberPortal onSessionChange={setIsSignedIn} />}
       </ScrollView>
     </SafeAreaView>
   );

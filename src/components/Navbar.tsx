@@ -1,9 +1,34 @@
 'use client';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { Shield, Sparkles, Award, Coins, Users, TrendingUp } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { Shield, Sparkles, Award, Coins, Users, UserCheck, LogOut } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
+
 export default function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const supabase = createClient();
+  const [isSignedIn, setIsSignedIn] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getUser().then(({ data }) => {
+      if (active) setIsSignedIn(Boolean(data.user));
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active) setIsSignedIn(Boolean(session?.user));
+    });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [supabase]);
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    router.push('/auth/login');
+  };
   return (
     <header className="sticky top-0 z-50 w-full border-b border-gold-500/20 bg-background/85 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
@@ -78,19 +103,41 @@ export default function Navbar() {
         {/* Right CTA */}
         <div className="flex items-center space-x-3">
           <Link
-            href="/auth/login"
-            className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white transition-colors"
+            href="/profile"
+            className={`px-3 py-2 text-sm font-medium transition-colors flex items-center space-x-1.5 ${
+              pathname === '/profile' ? 'text-gold-400' : 'text-slate-300 hover:text-white'
+            }`}
           >
-            Sign In
+            <UserCheck className="w-4 h-4 text-gold-400" />
+            <span>Profile</span>
           </Link>
-          <Link
-            href="/auth/signup"
-            className="relative inline-flex items-center justify-center p-0.5 overflow-hidden text-sm font-medium rounded-lg group bg-gradient-to-br from-gold-400 via-gold-500 to-amber-700 text-slate-950 font-semibold shadow-gold-glow hover:brightness-110 transition-all"
-          >
-            <span className="px-4 py-2 rounded-md bg-gradient-to-r from-gold-400 to-gold-500 text-slate-950">
-              Join the Alliance
-            </span>
-          </Link>
+          {isSignedIn ? (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-700 text-slate-200 hover:border-red-500/50 hover:text-red-300 transition-colors flex items-center space-x-1.5"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
+          ) : (
+            <>
+              <Link
+                href="/auth/login"
+                className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white transition-colors"
+              >
+                Sign In
+              </Link>
+              <Link
+                href="/auth/signup"
+                className="relative inline-flex items-center justify-center p-0.5 overflow-hidden text-sm font-medium rounded-lg group bg-gradient-to-br from-gold-400 via-gold-500 to-amber-700 text-slate-950 font-semibold shadow-gold-glow hover:brightness-110 transition-all"
+              >
+                <span className="px-4 py-2 rounded-md bg-gradient-to-r from-gold-400 to-gold-500 text-slate-950">
+                  Join the Alliance
+                </span>
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </header>

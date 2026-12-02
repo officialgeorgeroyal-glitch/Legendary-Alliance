@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "Legendary Alliance",
+    "slug": "legendary-alliance",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "legendaryalliance",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#090d16",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.legendaryalliance.app"
+    },
+    "android": {
+      "package": "com.legendaryalliance.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#090d16"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}

@@ -8,16 +8,32 @@ export {
 export type { NewsBrief, NewsCategory } from './newsBriefs';
 
 export {
+  CATEGORY_DISPLAY_LABELS,
   CATEGORY_IMAGE_MAP,
+  SEED_PLEDGES,
   SEED_PROPOSALS,
   applyMemberVote,
   calculateApprovalPercentage,
+  calculateFundingPercentage,
+  castLiveVote,
+  createLiveProposal,
+  fetchLiveProposals,
+  fetchMyCapitalPledges,
+  getProposalVotesSummary,
   loadProposals,
+  matchesCategoryFilter,
   resetProposals,
   saveProposals,
-  getProposalVotesSummary,
+  submitCapitalPledge,
 } from './proposals';
-export type { AssetCategory, AssetProposal, ProposalStatus, VoteChoice } from './proposals';
+export type {
+  AssetCategory,
+  AssetProposal,
+  CapitalPledgeRecord,
+  CategoryFilter,
+  ProposalStatus,
+  VoteChoice,
+} from './proposals';
 
 export {
   CITY_WEATHER_CATALOG,
@@ -53,3 +69,13 @@ export type {
 
 export { getSupabaseEnvConfig, supabaseInsert, supabaseSelect } from './supabaseBridge';
 export type { SupabaseEnvConfig, SupabaseRestResponse } from './supabaseBridge';
+
+export {
+  CLUB_TIER_CONFIG,
+  createDemoMemberProfile,
+  getTierProgress,
+  maskIdentityNumber,
+  normalizeKycStatus,
+  normalizeLoyaltyTier,
+} from './memberProfile';
+export type { ClubLoyaltyTier, MemberKycStatus, MemberProfile, TierMeta } from './memberProfile';
