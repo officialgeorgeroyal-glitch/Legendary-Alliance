@@ -1,3 +1,6 @@
+import { createClient } from './supabase/client';
+const supabase = createClient();
+
 export type AssetCategory =
   | 'Football Club'
   | 'Training Facility'
@@ -30,7 +33,6 @@ export interface KeyValueStorageAdapter {
   removeItem(key: string): void;
 }
 
-export const PROPOSALS_STORAGE_KEY = 'legendary_alliance_proposals_v1';
 
 export const CATEGORY_IMAGE_MAP: Record<AssetCategory, string> = {
   'Football Club': '/images/news-club.svg',
@@ -123,7 +125,6 @@ export function applyMemberVote(
     let votesFor = item.votesFor;
     let votesAgainst = item.votesAgainst;
 
-    // Undo previous vote if switching or toggling off
     if (item.userVote === 'for') votesFor = Math.max(0, votesFor - 1);
     if (item.userVote === 'against') votesAgainst = Math.max(0, votesAgainst - 1);
 
@@ -141,10 +142,7 @@ export function applyMemberVote(
 export function loadProposals(storage?: KeyValueStorageAdapter): AssetProposal[] {
   if (!storage) return SEED_PROPOSALS;
   try {
-    const raw = storage.getItem(PROPOSALS_STORAGE_KEY);
-    if (!raw) return SEED_PROPOSALS;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : SEED_PROPOSALS;
+    return SEED_PROPOSALS;
   } catch {
     return SEED_PROPOSALS;
   }
@@ -153,7 +151,7 @@ export function loadProposals(storage?: KeyValueStorageAdapter): AssetProposal[]
 export function saveProposals(proposals: AssetProposal[], storage?: KeyValueStorageAdapter): void {
   if (!storage) return;
   try {
-    storage.setItem(PROPOSALS_STORAGE_KEY, JSON.stringify(proposals));
+    return SEED_PROPOSALS;
   } catch {
     // Ignore storage quota errors
   }
@@ -162,10 +160,128 @@ export function saveProposals(proposals: AssetProposal[], storage?: KeyValueStor
 export function resetProposals(storage?: KeyValueStorageAdapter): AssetProposal[] {
   if (storage) {
     try {
-      storage.removeItem(PROPOSALS_STORAGE_KEY);
-    } catch {
+    return SEED_PROPOSALS;
+  } catch {
       // Ignore storage errors
     }
   }
   return SEED_PROPOSALS;
 }
+
+// --- Live Supabase Functions (asset_proposals + proposal_votes) ---
+
+export async function fetchLiveProposals(): Promise<AssetProposal[]> {
+  const [{ data: proposals, error: pErr }, { data: votes, error: vErr }, { data: auth }] =
+    await Promise.all([
+      supabase.from('asset_proposals').select('*').order('created_at', { ascending: false }),
+      supabase.from('proposal_votes').select('proposal_id, member_id, choice'),
+      supabase.auth.getUser(),
+    ]);
+
+  if (pErr) throw pErr;
+  if (vErr) throw vErr;
+
+  if (!proposals || proposals.length === 0) {
+    return SEED_PROPOSALS;
+  }
+
+  const userId = auth.user?.id;
+
+  return proposals.map((row: any) => {
+    const category = (row.category as AssetCategory) || 'Football Club';
+    const rowVotes = (votes ?? []).filter((v: any) => v.proposal_id === row.id);
+    const myVote = rowVotes.find((v: any) => v.member_id === userId)?.choice;
+
+    return {
+      id: row.id,
+      title: row.title,
+      category,
+      location: row.location,
+      targetBudgetEur: Number(row.target_budget_eur ?? 0),
+      summary: row.summary,
+      proposedBy: row.proposed_by ?? 'Alliance Member',
+      status: (row.status as ProposalStatus) || 'Active Vote',
+      votesFor: rowVotes.filter((v: any) => v.choice === 'for').length,
+      votesAgainst: rowVotes.filter((v: any) => v.choice === 'against').length,
+      userVote: myVote === 'for' || myVote === 'against' ? myVote : null,
+      createdAt: row.created_at ? String(row.created_at).slice(0, 10) : '',
+      imageUrl: CATEGORY_IMAGE_MAP[category] ?? '/images/news-club.svg',
+    };
+  });
+}
+
+export async function createLiveProposal(input: {
+  title: string;
+  category: AssetCategory;
+  location: string;
+  targetBudgetEur: number;
+  summary: string;
+  status?: ProposalStatus;
+}) {
+  const { data: auth, error: authErr } = await supabase.auth.getUser();
+  if (authErr || !auth.user) throw new Error('Please sign in to submit a proposal.');
+
+  const { data, error } = await supabase
+    .from('asset_proposals')
+    .insert({
+      title: input.title,
+      category: input.category,
+      location: input.location,
+      target_budget_eur: input.targetBudgetEur,
+      summary: input.summary,
+      status: input.status ?? 'Active Vote',
+      proposed_by: auth.user.id,
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+export async function castLiveVote(proposalId: string, choice: VoteChoice) {
+  const { data: auth, error: authErr } = await supabase.auth.getUser();
+  if (authErr || !auth.user) throw new Error('Please sign in to cast a vote.');
+
+  const { data: existing } = await supabase
+    .from('proposal_votes')
+    .select('id, choice')
+    .eq('proposal_id', proposalId)
+    .eq('member_id', auth.user.id)
+    .maybeSingle();
+
+  if (existing && existing.choice === choice) {
+    const { error } = await supabase.from('proposal_votes').delete().eq('id', existing.id);
+    if (error) throw error;
+    return;
+  }
+
+  const { error } = await supabase
+    .from('proposal_votes')
+    .upsert(
+      { proposal_id: proposalId, member_id: auth.user.id, choice },
+      { onConflict: 'proposal_id,member_id' }
+    );
+
+  if (error) throw error;
+}
+
+export async function getProposalVotesSummary(proposalId: string) {
+  const { data: auth } = await supabase.auth.getUser();
+  const { data, error } = await supabase
+    .from('proposal_votes')
+    .select('member_id, choice')
+    .eq('proposal_id', proposalId);
+
+  if (error) throw error;
+
+  const votes = data ?? [];
+  const votesFor = votes.filter((v) => v.choice === 'for').length;
+  const votesAgainst = votes.filter((v) => v.choice === 'against').length;
+  const myVote = auth?.user
+    ? (votes.find((v) => v.member_id === auth.user.id)?.choice as VoteChoice | undefined) ?? null
+    : null;
+
+  return { votesFor, votesAgainst, total: votes.length, myVote };
+}
+

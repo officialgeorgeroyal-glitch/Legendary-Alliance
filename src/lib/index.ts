@@ -9,13 +9,13 @@ export type { NewsBrief, NewsCategory } from './newsBriefs';
 
 export {
   CATEGORY_IMAGE_MAP,
-  PROPOSALS_STORAGE_KEY,
   SEED_PROPOSALS,
   applyMemberVote,
   calculateApprovalPercentage,
   loadProposals,
   resetProposals,
   saveProposals,
+  getProposalVotesSummary,
 } from './proposals';
 export type { AssetCategory, AssetProposal, ProposalStatus, VoteChoice } from './proposals';
 

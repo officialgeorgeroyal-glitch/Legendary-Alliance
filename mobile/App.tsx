@@ -1,0 +1,289 @@
+import React, { useState } from 'react';
+import {
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import {
+  SEED_PROPOSALS,
+  VoteChoice,
+  applyMemberVote,
+  calculateApprovalPercentage,
+} from '../src/lib/proposals';
+import { SEED_NEWS_BRIEFS } from '../src/lib/newsBriefs';
+import {
+  CITY_WEATHER_CATALOG,
+  SEED_TEAMS,
+  toggleTeamFollow,
+} from '../src/lib/clubWeatherFeed';
+import {
+  ChatMessage,
+  SEED_CHAT_MESSAGES,
+  SEED_CONFERENCES,
+} from '../src/lib/communityHub';
+import { getSupabaseEnvConfig } from '../src/lib/supabaseBridge';
+
+type MobileTab = 'Proposals' | 'News' | 'Clubs' | 'Chat' | 'Live';
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<MobileTab>('Proposals');
+  const [proposals, setProposals] = useState(SEED_PROPOSALS);
+  const [teams, setTeams] = useState(SEED_TEAMS);
+  const [selectedCity, setSelectedCity] = useState('Lisbon');
+  const [messages, setMessages] = useState<ChatMessage[]>(SEED_CHAT_MESSAGES);
+  const [draftMsg, setDraftMsg] = useState('');
+
+  const supabaseStatus = getSupabaseEnvConfig().isConfigured
+    ? 'Supabase Live'
+    : 'Local Offline Mode';
+
+  const handleVote = (id: string, choice: VoteChoice) => {
+    setProposals((prev) => applyMemberVote(prev, id, choice));
+  };
+
+  const handleSendChat = () => {
+    const clean = draftMsg.trim();
+    if (!clean) return;
+    const next: ChatMessage = {
+      id: `MSG-${Date.now().toString().slice(-4)}`,
+      channel: 'general',
+      senderName: 'George Royal',
+      senderRole: 'Mobile Member',
+      text: clean,
+      sentAt: 'Now',
+    };
+    setMessages((prev) => [...prev, next]);
+    setDraftMsg('');
+  };
+
+  const activeWeather =
+    CITY_WEATHER_CATALOG.find((w) => w.city === selectedCity) || CITY_WEATHER_CATALOG[0];
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <View style={styles.header}>
+        <View style={styles.headerTop}>
+          <Text style={styles.brand}>LEGENDARY ALLIANCE</Text>
+          <Text style={styles.syncPill}>{supabaseStatus}</Text>
+        </View>
+        <Text style={styles.subtitle}>Global Football Assets &amp; Member Governance</Text>
+      </View>
+
+      <View style={styles.tabRow}>
+        {(['Proposals', 'News', 'Clubs', 'Chat', 'Live'] as MobileTab[]).map((tab) => (
+          <TouchableOpacity
+            key={tab}
+            onPress={() => setActiveTab(tab)}
+            style={[styles.tabBtn, activeTab === tab && styles.tabBtnActive]}
+          >
+            <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>{tab}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content}>
+        {activeTab === 'Proposals' &&
+          proposals.map((item) => {
+            const approval = calculateApprovalPercentage(item.votesFor, item.votesAgainst);
+            return (
+              <View key={item.id} style={styles.card}>
+                <Text style={styles.badge}>{item.category}</Text>
+                <Text style={styles.cardTitle}>{item.title}</Text>
+                <Text style={styles.cardBody}>{item.summary}</Text>
+                <Text style={styles.meta}>
+                  {item.location} · EUR {item.targetBudgetEur.toLocaleString()} · {approval}% Approval
+                </Text>
+                <View style={styles.voteRow}>
+                  <TouchableOpacity
+                    onPress={() => handleVote(item.id, 'for')}
+                    style={[styles.voteBtn, item.userVote === 'for' && styles.voteForActive]}
+                  >
+                    <Text style={styles.voteBtnText}>Vote For ({item.votesFor})</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => handleVote(item.id, 'against')}
+                    style={[
+                      styles.voteBtn,
+                      item.userVote === 'against' && styles.voteAgainstActive,
+                    ]}
+                  >
+                    <Text style={styles.voteBtnText}>Against ({item.votesAgainst})</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            );
+          })}
+
+        {activeTab === 'News' &&
+          SEED_NEWS_BRIEFS.map((brief) => (
+            <View key={brief.id} style={styles.card}>
+              <Text style={styles.badge}>{brief.category}</Text>
+              <Text style={styles.cardTitle}>{brief.title}</Text>
+              <Text style={styles.cardBody}>{brief.summary}</Text>
+              <Text style={styles.meta}>{brief.publishedAt}</Text>
+            </View>
+          ))}
+
+        {activeTab === 'Clubs' && (
+          <>
+            <View style={styles.card}>
+              <Text style={styles.badge}>MATCHDAY WEATHER</Text>
+              <Text style={styles.cardTitle}>
+                {activeWeather.city}, {activeWeather.country} — {activeWeather.tempCelsius}C
+              </Text>
+              <Text style={styles.cardBody}>
+                {activeWeather.condition} · {activeWeather.pitchStatus}
+              </Text>
+              <View style={styles.cityRow}>
+                {CITY_WEATHER_CATALOG.map((c) => (
+                  <TouchableOpacity
+                    key={c.city}
+                    onPress={() => setSelectedCity(c.city)}
+                    style={[styles.cityChip, selectedCity === c.city && styles.tabBtnActive]}
+                  >
+                    <Text style={styles.cityChipText}>{c.city}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
+            {teams.map((team) => (
+              <TouchableOpacity
+                key={team.id}
+                onPress={() => setTeams((prev) => toggleTeamFollow(prev, team.id))}
+                style={styles.card}
+              >
+                <Text style={styles.badge}>
+                  {team.type} · {team.followed ? 'FOLLOWING' : 'TAP TO FOLLOW'}
+                </Text>
+                <Text style={styles.cardTitle}>{team.name}</Text>
+                <Text style={styles.meta}>
+                  {team.leagueOrConfederation} · {team.city}, {team.country}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </>
+        )}
+
+        {activeTab === 'Chat' && (
+          <View style={styles.card}>
+            <Text style={styles.badge}>ALLIANCE GENERAL LOUNGE</Text>
+            {messages.map((msg) => (
+              <View key={msg.id} style={styles.chatBubble}>
+                <Text style={styles.chatAuthor}>
+                  {msg.senderName} · {msg.sentAt}
+                </Text>
+                <Text style={styles.cardBody}>{msg.text}</Text>
+              </View>
+            ))}
+            <View style={styles.chatInputRow}>
+              <TextInput
+                value={draftMsg}
+                onChangeText={setDraftMsg}
+                placeholder="Write a message..."
+                placeholderTextColor="#6b7280"
+                style={styles.chatInput}
+              />
+              <TouchableOpacity onPress={handleSendChat} style={styles.sendBtn}>
+                <Text style={styles.sendBtnText}>Send</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {activeTab === 'Live' &&
+          SEED_CONFERENCES.map((room) => (
+            <View key={room.id} style={styles.card}>
+              <Text style={styles.badge}>{room.status}</Text>
+              <Text style={styles.cardTitle}>{room.title}</Text>
+              <Text style={styles.cardBody}>
+                Host: {room.hostName} · {room.topic}
+              </Text>
+              <Text style={styles.meta}>
+                {room.scheduledTime} · {room.attendeesCount} members
+              </Text>
+            </View>
+          ))}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#090d16' },
+  header: { padding: 16, borderBottomWidth: 1, borderBottomColor: '#1f2937' },
+  headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  brand: { color: '#fbbf24', fontSize: 17, fontWeight: '800', letterSpacing: 1 },
+  syncPill: { color: '#34d399', fontSize: 11, fontWeight: '700' },
+  subtitle: { color: '#9ca3af', fontSize: 12, marginTop: 4 },
+  tabRow: { flexDirection: 'row', padding: 10, gap: 6 },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#111827',
+    alignItems: 'center',
+  },
+  tabBtnActive: { backgroundColor: '#f59e0b' },
+  tabText: { color: '#d1d5db', fontSize: 11, fontWeight: '600' },
+  tabTextActive: { color: '#000000', fontWeight: '700' },
+  content: { padding: 14 },
+  card: {
+    backgroundColor: '#111827',
+    borderRadius: 14,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: '#1f2937',
+    marginBottom: 12,
+  },
+  badge: { color: '#fbbf24', fontSize: 11, fontWeight: '700', marginBottom: 4 },
+  cardTitle: { color: '#ffffff', fontSize: 15, fontWeight: '700', marginBottom: 6 },
+  cardBody: { color: '#d1d5db', fontSize: 13, lineHeight: 19, marginBottom: 6 },
+  meta: { color: '#9ca3af', fontSize: 11 },
+  voteRow: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  voteBtn: {
+    flex: 1,
+    backgroundColor: '#1f2937',
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  voteForActive: { backgroundColor: '#10b981' },
+  voteAgainstActive: { backgroundColor: '#ef4444' },
+  voteBtnText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
+  cityRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  cityChip: { backgroundColor: '#1f2937', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  cityChipText: { color: '#ffffff', fontSize: 11, fontWeight: '600' },
+  chatBubble: {
+    backgroundColor: '#090d16',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#1f2937',
+  },
+  chatAuthor: { color: '#fbbf24', fontSize: 11, fontWeight: '700', marginBottom: 3 },
+  chatInputRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  chatInput: {
+    flex: 1,
+    backgroundColor: '#090d16',
+    borderWidth: 1,
+    borderColor: '#374151',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    color: '#ffffff',
+    fontSize: 12,
+  },
+  sendBtn: {
+    backgroundColor: '#f59e0b',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+  },
+  sendBtnText: { color: '#000000', fontWeight: '700', fontSize: 12 },
+});
