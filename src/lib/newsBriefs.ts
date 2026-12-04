@@ -30,7 +30,7 @@ export const SEED_NEWS_BRIEFS: NewsBrief[] = [
     category: 'Training Facilities',
     summary:
       'Verified members can now review architectural feasibility briefs and pitch specifications for two regional youth development hubs.',
-    imageUrl: '/images/news-academy.svg',
+    imageUrl: '/images/training-academy.png',
     publishedAt: '2026-11-25',
     featured: true,
   },
@@ -40,7 +40,7 @@ export const SEED_NEWS_BRIEFS: NewsBrief[] = [
     category: 'Club Acquisitions',
     summary:
       'Due diligence dossiers covering stadium lease terms, squad valuation, and broadcast revenue splits are ready for member review.',
-    imageUrl: '/images/news-club.svg',
+    imageUrl: '/images/football-club.png',
     publishedAt: '2026-11-24',
     featured: true,
   },
@@ -50,7 +50,7 @@ export const SEED_NEWS_BRIEFS: NewsBrief[] = [
     category: 'Hospitality',
     summary:
       'Pilot rollout combines VIP matchday lounge revenue sharing with wearable player telemetry across partner academies.',
-    imageUrl: '/images/news-hospitality.svg',
+    imageUrl: '/images/sports-hospitality.png',
     publishedAt: '2026-11-22',
     featured: false,
   },

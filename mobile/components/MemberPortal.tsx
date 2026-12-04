@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  Image,
   Share,
   StyleSheet,
   Text,
@@ -536,6 +537,10 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
 
       {/* Unified Member Portfolio Summary */}
       <View style={styles.card}>
+        <View style={styles.memberIdentity}>
+          <Image source={require('../assets/alliance-crest.png')} style={styles.memberCrest} accessibilityLabel="Legendary Alliance member avatar" />
+          <View style={styles.memberIdentityText}><Text style={styles.memberName}>{profile.full_name}</Text><Text style={styles.meta}>{profile.membership_tier} member</Text></View>
+        </View>
         <View style={styles.rowBetween}>
           <Text style={styles.badge}>MEMBER PORTFOLIO &amp; GOVERNANCE</Text>
           <Text
@@ -724,6 +729,10 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
 }
 
 const styles = StyleSheet.create({
+  memberIdentity: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  memberCrest: { width: 54, height: 54, borderRadius: 27, borderWidth: 1, borderColor: '#fbbf24' },
+  memberIdentityText: { flex: 1 },
+  memberName: { color: '#ffffff', fontSize: 17, fontWeight: '800', marginBottom: 3 },
   card: {
     backgroundColor: '#111827',
     borderRadius: 14,

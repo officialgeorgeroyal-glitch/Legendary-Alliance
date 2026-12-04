@@ -16,7 +16,7 @@ export default function NewsBriefsPreview({ limit = 3 }: { limit?: number }) {
       {/* Visual Alliance Banner */}
       <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-neutral-900">
         <img
-          src="/images/alliance-hero.svg"
+          src="/images/alliance-hero.png"
           alt="Legendary Alliance Global Football Assets"
           className="w-full h-44 md:h-56 object-cover"
         />

@@ -251,12 +251,13 @@ export default function ProfilePage() {
         {/* Header Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gold-500/20 pb-5">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-400">
-              Legendary Alliance · Member Desk
-            </p>
-            <h1 className="text-2xl sm:text-3xl font-bold font-display text-white mt-1">
-              Member Profile &amp; Club Tier
-            </h1>
+            <div className="flex items-center gap-3">
+              <img src="/images/alliance-crest.png" alt="Legendary Alliance crest" className="h-14 w-14 rounded-full border border-gold-400/40 bg-slate-900 object-cover" />
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-400">Legendary Alliance · Member Desk</p>
+                <h1 className="mt-1 text-2xl font-bold font-display text-white sm:text-3xl">Member Profile &amp; Club Tier</h1>
+              </div>
+            </div>
             <p className="text-xs text-slate-400 mt-1">
               {loading
                 ? 'Loading member credentials...'

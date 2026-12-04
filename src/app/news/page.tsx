@@ -12,11 +12,11 @@ import {
 } from '@/lib/newsBriefs';
 
 const CATEGORY_IMAGES: Record<NewsCategory, string> = {
-  'Club Acquisitions': '/images/news-club.svg',
-  'Training Facilities': '/images/news-academy.svg',
-  Hospitality: '/images/news-hospitality.svg',
-  'Football Tech': '/images/news-hospitality.svg',
-  'Alliance Updates': '/images/alliance-hero.svg',
+  'Club Acquisitions': '/images/football-club.png',
+  'Training Facilities': '/images/training-academy.png',
+  Hospitality: '/images/sports-hospitality.png',
+  'Football Tech': '/images/football-technology.png',
+  'Alliance Updates': '/images/alliance-hero.png',
 };
 
 export default function NewsBriefsPage() {
@@ -81,7 +81,7 @@ export default function NewsBriefsPage() {
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="relative overflow-hidden rounded-2xl border border-white/10">
           <img
-            src="/images/alliance-hero.svg"
+            src="/images/alliance-hero.png"
             alt="Legendary Alliance News & Intelligence"
             className="w-full h-48 md:h-56 object-cover"
           />

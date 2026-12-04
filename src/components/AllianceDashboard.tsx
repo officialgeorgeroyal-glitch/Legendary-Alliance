@@ -26,10 +26,17 @@ export default function AllianceDashboard() {
   if (!data) return null;
 
   return <section className="space-y-6">
-    <header className="glass-card rounded-3xl border border-gold-500/25 p-6 sm:p-8">
-      <p className="text-xs uppercase tracking-widest text-gold-300">Member dashboard</p>
-      <h1 className="mt-2 text-3xl font-bold text-white">Welcome, {data.profile.full_name}</h1>
-      <p className="mt-2 text-sm text-slate-300">{data.profile.membership_tier} member · KYC {data.profile.kyc_status} · {Number(data.profile.loyalty_points)} loyalty points</p>
+    <header className="relative isolate overflow-hidden rounded-3xl border border-gold-500/25 p-6 shadow-2xl sm:p-8">
+      <img src="/images/alliance-hero.png" alt="" aria-hidden="true" className="absolute inset-0 -z-20 h-full w-full object-cover" />
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-slate-950/95 via-slate-950/85 to-emerald-950/55" />
+      <div className="flex items-center gap-4">
+        <img src="/images/alliance-crest.png" alt="Legendary Alliance crest" className="h-16 w-16 rounded-full border border-gold-400/40 bg-slate-950/60 object-cover sm:h-20 sm:w-20" />
+        <div>
+          <p className="text-xs uppercase tracking-widest text-gold-300">Member dashboard</p>
+          <h1 className="mt-2 text-3xl font-bold text-white">Welcome, {data.profile.full_name}</h1>
+          <p className="mt-2 text-sm text-slate-200">{data.profile.membership_tier} member · KYC {data.profile.kyc_status} · {Number(data.profile.loyalty_points)} loyalty points</p>
+        </div>
+      </div>
     </header>
     <div className="grid gap-4 sm:grid-cols-3">
       {[

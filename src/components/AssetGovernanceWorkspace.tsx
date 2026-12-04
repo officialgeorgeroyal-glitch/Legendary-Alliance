@@ -430,8 +430,10 @@ export default function AssetGovernanceWorkspace() {
               return (
                 <div
                   key={prop.id}
-                  className="glass-card p-6 rounded-2xl border border-slate-800 hover:border-gold-500/40 transition-all space-y-4"
+                  className="glass-card overflow-hidden rounded-2xl border border-slate-800 transition-all duration-300 hover:-translate-y-0.5 hover:border-gold-500/40 hover:shadow-xl hover:shadow-emerald-950/30"
                 >
+                  <img src={prop.imageUrl} alt={`${CATEGORY_DISPLAY_LABELS[prop.category]} acquisition`} className="h-44 w-full object-cover" />
+                  <div className="space-y-4 p-5 sm:p-6">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <span className="text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded bg-gold-500/10 text-gold-400 border border-gold-500/20 mr-2">
@@ -495,6 +497,7 @@ export default function AssetGovernanceWorkspace() {
                     >
                       Inspect, Vote &amp; Pledge
                     </button>
+                  </div>
                   </div>
                 </div>
               );

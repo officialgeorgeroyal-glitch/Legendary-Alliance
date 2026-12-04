@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
+  type ImageSourcePropType,
 } from 'react-native';
 import {
   AssetCategory,
@@ -51,6 +53,13 @@ const PROPOSAL_CATEGORIES: AssetCategory[] = [
   'Hospitality Venue',
   'Football Technology',
 ];
+
+const CATEGORY_ART: Record<AssetCategory, ImageSourcePropType> = {
+  'Football Club': require('../assets/football-club.png'),
+  'Training Facility': require('../assets/training-academy.png'),
+  'Hospitality Venue': require('../assets/sports-hospitality.png'),
+  'Football Technology': require('../assets/football-technology.png'),
+};
 
 interface ProposalsHubProps {
   isSignedIn: boolean;
@@ -435,6 +444,7 @@ export default function ProposalsHub({ isSignedIn }: ProposalsHubProps) {
         const fundingPct = calculateFundingPercentage(item.pledgedEur, item.targetBudgetEur);
         return (
           <View key={item.id} style={styles.card}>
+            <Image source={CATEGORY_ART[item.category]} style={styles.proposalImage} resizeMode="cover" accessibilityLabel={`${CATEGORY_DISPLAY_LABELS[item.category]} acquisition`} />
             <View style={styles.rowBetween}>
               <Text style={styles.badge}>{CATEGORY_DISPLAY_LABELS[item.category]}</Text>
               <Text style={styles.statusBadge}>{item.status}</Text>
@@ -712,6 +722,7 @@ const styles = StyleSheet.create({
     borderColor: '#1f2937',
     marginBottom: 12,
   },
+  proposalImage: { width: '100%', height: 150, borderRadius: 10, marginBottom: 12, borderWidth: 1, borderColor: '#253345' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   badge: { color: '#fbbf24', fontSize: 11, fontWeight: '700', marginBottom: 4 },
   statusBadge: { color: '#6ee7b7', fontSize: 11, fontWeight: '700' },

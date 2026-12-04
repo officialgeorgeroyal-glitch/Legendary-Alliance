@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, ImageBackground, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { fetchAllianceDashboard } from '../../src/lib/services/alliance-service';
 import { mobileSupabase } from '../lib/supabase';
 
@@ -23,7 +23,10 @@ export default function AllianceDashboard({ onOpenProfile }: { onOpenProfile: ()
   if (error) return <View style={styles.card}><Text style={styles.error}>{error}</Text><TouchableOpacity onPress={onOpenProfile}><Text style={styles.link}>Sign in or open profile</Text></TouchableOpacity><TouchableOpacity onPress={() => void load()}><Text style={styles.link}>Retry</Text></TouchableOpacity></View>;
   if (!data) return null;
   return <View>
-    <View style={styles.card}><Text style={styles.badge}>MEMBER DASHBOARD</Text><Text style={styles.title}>Welcome, {data.profile.full_name}</Text><Text style={styles.body}>{data.profile.membership_tier} member · KYC {data.profile.kyc_status} · {Number(data.profile.loyalty_points)} points</Text></View>
+    <ImageBackground source={require('../assets/alliance-hero.png')} style={styles.hero} imageStyle={styles.heroImage}>
+      <View style={styles.heroScrim} />
+      <View style={styles.heroContent}><Image source={require('../assets/alliance-crest.png')} style={styles.crest} /><View style={styles.heroText}><Text style={styles.badge}>MEMBER DASHBOARD</Text><Text style={styles.title}>Welcome, {data.profile.full_name}</Text><Text style={styles.body}>{data.profile.membership_tier} member · KYC {data.profile.kyc_status} · {Number(data.profile.loyalty_points)} points</Text></View></View>
+    </ImageBackground>
     <View style={styles.metricRow}>{[
       ['Pooled funds', euro(data.totalPooledEur)], ['Your contributions', euro(data.memberContributionEur)], ['Active campaigns', String(data.activeCampaigns.length)],
     ].map(([label, value]) => <View key={label} style={styles.metric}><Text style={styles.meta}>{label}</Text><Text style={styles.value}>{value}</Text></View>)}</View>
@@ -32,4 +35,4 @@ export default function AllianceDashboard({ onOpenProfile }: { onOpenProfile: ()
   </View>;
 }
 
-const styles = StyleSheet.create({ card: { backgroundColor:'#111827', borderRadius:14, padding:15, borderWidth:1, borderColor:'#1f2937', marginBottom:12 }, badge:{color:'#fbbf24',fontSize:11,fontWeight:'700',marginBottom:6}, title:{color:'#fff',fontSize:19,fontWeight:'800',marginBottom:5}, titleSmall:{color:'#fff',fontSize:13,fontWeight:'700'}, body:{color:'#d1d5db',fontSize:12,lineHeight:18}, meta:{color:'#9ca3af',fontSize:10,marginTop:4}, error:{color:'#fca5a5',fontSize:12,marginBottom:8}, link:{color:'#fbbf24',fontSize:12,fontWeight:'700',marginTop:8}, metricRow:{gap:8,marginBottom:0}, metric:{backgroundColor:'#111827',borderRadius:12,padding:13,borderWidth:1,borderColor:'#1f2937',marginBottom:8}, value:{color:'#fff',fontSize:19,fontWeight:'800',marginTop:4}, row:{borderTopWidth:1,borderTopColor:'#1f2937',paddingTop:9,marginTop:9} });
+const styles = StyleSheet.create({ card: { backgroundColor:'#111827', borderRadius:14, padding:15, borderWidth:1, borderColor:'#1f2937', marginBottom:12 }, hero:{minHeight:154,borderRadius:14,overflow:'hidden',marginBottom:12,justifyContent:'center',padding:16,borderWidth:1,borderColor:'#7c642e'},heroImage:{borderRadius:14},heroScrim:{...StyleSheet.absoluteFillObject,backgroundColor:'rgba(5,12,22,0.68)'},heroContent:{flexDirection:'row',alignItems:'center',gap:12},heroText:{flex:1},crest:{width:62,height:62,borderRadius:31,borderWidth:1,borderColor:'#fbbf24'}, badge:{color:'#fbbf24',fontSize:11,fontWeight:'700',marginBottom:6}, title:{color:'#fff',fontSize:19,fontWeight:'800',marginBottom:5}, titleSmall:{color:'#fff',fontSize:13,fontWeight:'700'}, body:{color:'#d1d5db',fontSize:12,lineHeight:18}, meta:{color:'#9ca3af',fontSize:10,marginTop:4}, error:{color:'#fca5a5',fontSize:12,marginBottom:8}, link:{color:'#fbbf24',fontSize:12,fontWeight:'700',marginTop:8}, metricRow:{gap:8,marginBottom:0}, metric:{backgroundColor:'#111827',borderRadius:12,padding:13,borderWidth:1,borderColor:'#1f2937',marginBottom:8}, value:{color:'#fff',fontSize:19,fontWeight:'800',marginTop:4}, row:{borderTopWidth:1,borderTopColor:'#1f2937',paddingTop:9,marginTop:9} });

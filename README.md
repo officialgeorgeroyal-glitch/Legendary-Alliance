@@ -76,6 +76,16 @@ npx expo export --platform web     # Bundle check for Expo Web
 npx expo config                    # Inspect app configuration
 ```
 
+## Local Visual Assets
+
+Artwork is stored in `public/images/` for the web app and `mobile/assets/` for Expo. To regenerate the shared local PNG set on Windows, run from the repository root:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\generate-alliance-art.ps1
+```
+
+The script uses local System.Drawing APIs only and writes the stadium hero, member crest, and four acquisition category illustrations to both app asset folders.
+
 ### EAS Builds (Android & iOS)
 
 Configured in `mobile/eas.json` and `mobile/app.json`:

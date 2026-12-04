@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   SafeAreaView,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,6 +16,7 @@ import {
   calculateApprovalPercentage,
 } from '../src/lib/proposals';
 import { SEED_NEWS_BRIEFS } from '../src/lib/newsBriefs';
+import type { NewsCategory } from '../src/lib/newsBriefs';
 import {
   CITY_WEATHER_CATALOG,
   SEED_TEAMS,
@@ -31,6 +33,14 @@ import ProposalsHub from './components/ProposalsHub';
 import AllianceDashboard from './components/AllianceDashboard';
 
 type MobileTab = 'Dashboard' | 'Proposals' | 'News' | 'Clubs' | 'Chat' | 'Live' | 'Profile';
+
+const NEWS_ART: Record<NewsCategory, number> = {
+  'Club Acquisitions': require('./assets/football-club.png'),
+  'Training Facilities': require('./assets/training-academy.png'),
+  Hospitality: require('./assets/sports-hospitality.png'),
+  'Football Tech': require('./assets/football-technology.png'),
+  'Alliance Updates': require('./assets/alliance-hero.png'),
+};
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<MobileTab>('Dashboard');
@@ -109,6 +119,7 @@ export default function App() {
         {activeTab === 'News' &&
           SEED_NEWS_BRIEFS.map((brief) => (
             <View key={brief.id} style={styles.card}>
+              <Image source={NEWS_ART[brief.category]} style={styles.newsImage} resizeMode="cover" accessibilityLabel={brief.title} />
               <Text style={styles.badge}>{brief.category}</Text>
               <Text style={styles.cardTitle}>{brief.title}</Text>
               <Text style={styles.cardBody}>{brief.summary}</Text>
@@ -231,6 +242,7 @@ const styles = StyleSheet.create({
     borderColor: '#1f2937',
     marginBottom: 12,
   },
+  newsImage: { width: '100%', height: 156, borderRadius: 10, marginBottom: 12, borderWidth: 1, borderColor: '#253345' },
   badge: { color: '#fbbf24', fontSize: 11, fontWeight: '700', marginBottom: 4 },
   cardTitle: { color: '#ffffff', fontSize: 15, fontWeight: '700', marginBottom: 6 },
   cardBody: { color: '#d1d5db', fontSize: 13, lineHeight: 19, marginBottom: 6 },
