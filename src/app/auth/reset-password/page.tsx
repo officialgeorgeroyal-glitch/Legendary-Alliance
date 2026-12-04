@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Shield, Mail, Lock, ArrowRight, CheckCircle2, AlertCircle, KeyRound } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { isValidEmail, validatePasswordStrength } from '@/lib/memberProfile';
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -36,9 +37,13 @@ export default function ResetPasswordPage() {
 
   const handleRequestReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
     setSuccessMsg(null);
+    if (!isValidEmail(email)) {
+      setError('Enter a valid registered email address.');
+      return;
+    }
+    setLoading(true);
 
     try {
       const redirectTo =
@@ -70,8 +75,9 @@ export default function ResetPasswordPage() {
     setError(null);
     setSuccessMsg(null);
 
-    if (newPassword.length < 10) {
-      setError('Password must be at least 10 characters long.');
+    const pwdErr = validatePasswordStrength(newPassword);
+    if (pwdErr) {
+      setError(pwdErr);
       return;
     }
     if (newPassword !== confirmPassword) {

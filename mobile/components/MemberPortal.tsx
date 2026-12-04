@@ -9,14 +9,23 @@ import {
   View,
 } from 'react-native';
 import {
+  CLUB_TIERS,
   CLUB_TIER_CONFIG,
+  ClubLoyaltyTier,
   MemberKycStatus,
+  MemberPortfolioSummary,
   MemberProfile,
   createDemoMemberProfile,
+  extractDocumentLast4,
+  fetchMemberPortfolio,
+  fetchOrCreateMemberProfile,
   getTierProgress,
+  isValidEmail,
   maskIdentityNumber,
-  normalizeKycStatus,
-  normalizeLoyaltyTier,
+  validateKycInput,
+  validateOnboardingInput,
+  validatePasswordStrength,
+  validateSignupInput,
 } from '../../src/lib/memberProfile';
 import { isMobileSupabaseConfigured, mobileSupabase } from '../lib/supabase';
 
@@ -40,48 +49,59 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
   const [authCity, setAuthCity] = useState('');
   const [authCountry, setAuthCountry] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [authConfirmPassword, setAuthConfirmPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
 
-  // Profile & KYC state
+  // Profile, Onboarding, Portfolio & KYC state
   const [profile, setProfile] = useState<MemberProfile>(createDemoMemberProfile());
+  const [portfolio, setPortfolio] = useState<MemberPortfolioSummary>({
+    totalCapitalCommittedEur: 5000,
+    activePledgesCount: 1,
+    completedContributionsEur: 0,
+    votesCastCount: 1,
+    votingPower: 3,
+    votingPowerBreakdown: { tierWeight: 2, capitalBonus: 0, kycMultiplier: 1 },
+  });
   const [editName, setEditName] = useState(profile.full_name);
+  const [editPhone, setEditPhone] = useState(profile.phone_number ?? '');
   const [editCity, setEditCity] = useState(profile.city ?? '');
   const [editCountry, setEditCountry] = useState(profile.country ?? '');
+  const [editTier, setEditTier] = useState<ClubLoyaltyTier>(profile.membership_tier);
   const [kycDocType, setKycDocType] = useState('Passport');
   const [kycCountry, setKycCountry] = useState(profile.country ?? 'Portugal');
   const [kycDocNumber, setKycDocNumber] = useState('');
   const [kycMaskPreview, setKycMaskPreview] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const loadProfileForUser = async (userId: string, email: string, metadata?: Record<string, any>) => {
+  const hydrateFromUser = async (user: {
+    id: string;
+    email?: string;
+    user_metadata?: Record<string, any>;
+  }) => {
     if (!mobileSupabase) return;
-    const { data, error } = await mobileSupabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle();
-
-    if (!error && data) {
-      const loaded: MemberProfile = {
-        id: data.id,
-        full_name: data.full_name || metadata?.full_name || 'Alliance Member',
-        email: data.email || email,
-        city: data.city ?? null,
-        country: data.country ?? null,
-        loyalty_points: Number(data.loyalty_points ?? 0),
-        loyalty_tier: normalizeLoyaltyTier(data.loyalty_tier),
-        kyc_status: normalizeKycStatus(data.kyc_status),
-        referral_code: data.referral_code ?? null,
-        created_at: data.created_at,
-      };
-      setProfile(loaded);
-      setEditName(loaded.full_name);
-      setEditCity(loaded.city ?? '');
-      setEditCountry(loaded.country ?? '');
-      setKycCountry(loaded.country ?? 'Portugal');
+    const loaded = await fetchOrCreateMemberProfile(mobileSupabase, user);
+    const port = await fetchMemberPortfolio(mobileSupabase, loaded, true);
+    setProfile(loaded);
+    setPortfolio(port);
+    setEditName(loaded.full_name);
+    setEditPhone(loaded.phone_number ?? '');
+    setEditCity(loaded.city ?? '');
+    setEditCountry(loaded.country ?? '');
+    setEditTier(loaded.membership_tier);
+    setKycDocType(loaded.kyc_document_type || 'Passport');
+    setKycCountry(loaded.kyc_document_country || loaded.country || 'Portugal');
+    if (loaded.kyc_document_last4) {
+      setKycMaskPreview(
+        `${loaded.kyc_document_type || 'ID'} (${loaded.kyc_document_country || loaded.country || 'Global'}) · ${maskIdentityNumber(loaded.kyc_document_last4)}`
+      );
     }
   };
 
   useEffect(() => {
-    if (!mobileSupabase) return;
+    if (!mobileSupabase) {
+      fetchMemberPortfolio(null, profile, false).then(setPortfolio);
+      return;
+    }
 
     mobileSupabase.auth.getSession().then(({ data }) => {
       const user = data.session?.user;
@@ -89,7 +109,7 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
         setSignedIn(true);
         setPreviewMode(false);
         onSessionChange?.(true);
-        loadProfileForUser(user.id, user.email ?? '', user.user_metadata);
+        hydrateFromUser(user);
       }
     });
 
@@ -99,7 +119,7 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
       onSessionChange?.(Boolean(user));
       if (user) {
         setPreviewMode(false);
-        loadProfileForUser(user.id, user.email ?? '', user.user_metadata);
+        hydrateFromUser(user);
       }
     });
 
@@ -111,7 +131,7 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
   const handleSignIn = async () => {
     setErrorMessage(null);
     setStatusMessage(null);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authEmail.trim()) || !authPassword) {
+    if (!isValidEmail(authEmail) || !authPassword) {
       setErrorMessage('Enter a valid email address and password.');
       return;
     }
@@ -139,8 +159,16 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
   const handleSignUp = async () => {
     setErrorMessage(null);
     setStatusMessage(null);
-    if (!authFullName.trim() || !authEmail.trim() || !authCity.trim() || !authCountry.trim() || authPassword.length < 10) {
-      setErrorMessage('Complete full name, email, city, country, and a 10+ character password.');
+    const validationErr = validateSignupInput({
+      fullName: authFullName,
+      email: authEmail,
+      city: authCity,
+      country: authCountry,
+      password: authPassword,
+      confirmPassword: authConfirmPassword,
+    });
+    if (validationErr) {
+      setErrorMessage(validationErr);
       return;
     }
 
@@ -152,6 +180,8 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
         country: authCountry.trim(),
         loyalty_points: 0,
         loyalty_tier: 'Bronze',
+        membership_tier: 'Bronze',
+        onboarding_completed: false,
         kyc_status: 'Pending',
       });
       setProfile(demo);
@@ -179,20 +209,23 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
       if (error) throw error;
 
       if (data.user && data.session) {
-        await mobileSupabase
-          .from('profiles')
-          .update({
+        await mobileSupabase.from('profiles').upsert(
+          {
+            id: data.user.id,
             full_name: authFullName.trim(),
+            email: authEmail.trim(),
             city: authCity.trim(),
             country: authCountry.trim(),
-          })
-          .eq('id', data.user.id);
+            onboarding_completed: false,
+          },
+          { onConflict: 'id' }
+        );
       }
 
       setStatusMessage(
         data.session
-          ? 'Membership account created and signed in.'
-          : 'Account created! Check your email to confirm your membership.'
+          ? 'Membership account created and signed in. Complete onboarding & KYC below.'
+          : 'Account created! Check your email to confirm your membership before signing in.'
       );
     } catch (err: any) {
       setErrorMessage(err?.message || 'Registration failed.');
@@ -204,8 +237,8 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
   const handlePasswordReset = async () => {
     setErrorMessage(null);
     setStatusMessage(null);
-    if (!authEmail.trim()) {
-      setErrorMessage('Enter your registered email address.');
+    if (!isValidEmail(authEmail)) {
+      setErrorMessage('Enter a valid registered email address.');
       return;
     }
     if (!mobileSupabase) {
@@ -215,7 +248,9 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
 
     setLoading(true);
     try {
-      const { error } = await mobileSupabase.auth.resetPasswordForEmail(authEmail.trim());
+      const { error } = await mobileSupabase.auth.resetPasswordForEmail(authEmail.trim(), {
+        redirectTo: 'legendaryalliance://reset-password',
+      });
       if (error) throw error;
       setStatusMessage('Password reset instructions sent to your email.');
     } catch (err: any) {
@@ -225,18 +260,57 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
     }
   };
 
-  const handleSaveProfile = async () => {
+  const handleUpdatePassword = async () => {
     setErrorMessage(null);
     setStatusMessage(null);
-    if (!editName.trim()) {
-      setErrorMessage('Full name is required.');
+    const pwdErr = validatePasswordStrength(newPassword);
+    if (pwdErr) {
+      setErrorMessage(pwdErr);
+      return;
+    }
+    if (!mobileSupabase || !signedIn) {
+      setStatusMessage('Password updated in Offline Preview Mode.');
+      setNewPassword('');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { error } = await mobileSupabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setNewPassword('');
+      setStatusMessage('Password updated successfully.');
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to update password.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveOnboardingProfile = async () => {
+    setErrorMessage(null);
+    setStatusMessage(null);
+    const errors = validateOnboardingInput({
+      fullName: editName,
+      country: editCountry,
+      phoneNumber: editPhone,
+      membershipTier: editTier,
+    });
+    setFieldErrors(errors);
+
+    if (Object.keys(errors).length > 0) {
+      setErrorMessage('Please fix the highlighted profile & contact fields.');
       return;
     }
 
     const updates = {
       full_name: editName.trim(),
+      phone_number: editPhone.trim(),
       city: editCity.trim() || null,
-      country: editCountry.trim() || null,
+      country: editCountry.trim(),
+      membership_tier: editTier,
+      loyalty_tier: editTier,
+      onboarding_completed: true,
     };
 
     setLoading(true);
@@ -245,8 +319,11 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
         const { error } = await mobileSupabase.from('profiles').update(updates).eq('id', profile.id);
         if (error) throw error;
       }
-      setProfile((prev) => ({ ...prev, ...updates }));
-      setStatusMessage('Member profile updated.');
+      const nextProfile: MemberProfile = { ...profile, ...updates };
+      setProfile(nextProfile);
+      const nextPort = await fetchMemberPortfolio(mobileSupabase, nextProfile, signedIn);
+      setPortfolio(nextPort);
+      setStatusMessage('Onboarding details, contact info, and tier saved.');
     } catch (err: any) {
       setErrorMessage(err?.message || 'Failed to update profile.');
     } finally {
@@ -257,25 +334,46 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
   const handleSubmitKyc = async () => {
     setErrorMessage(null);
     setStatusMessage(null);
-    if (!kycDocNumber.trim() || kycDocNumber.trim().length < 4) {
-      setErrorMessage('Enter at least 4 characters for your document reference number.');
+    const errors = validateKycInput({
+      legalName: editName,
+      documentType: kycDocType,
+      documentCountry: kycCountry,
+      documentNumber: kycDocNumber,
+      phoneNumber: editPhone,
+    });
+    setFieldErrors(errors);
+
+    if (Object.keys(errors).length > 0) {
+      setErrorMessage('Complete legal name, phone number, issuing country, and 4+ char document reference.');
       return;
     }
 
     const nextStatus: MemberKycStatus = 'Under Review';
+    const last4 = extractDocumentLast4(kycDocNumber);
+    const kycUpdates = {
+      full_name: editName.trim(),
+      phone_number: editPhone.trim(),
+      country: kycCountry.trim(),
+      kyc_status: nextStatus,
+      kyc_document_type: kycDocType.trim(),
+      kyc_document_country: kycCountry.trim(),
+      kyc_document_last4: last4,
+      kyc_submitted_at: new Date().toISOString(),
+    };
+
     setLoading(true);
     try {
       if (mobileSupabase && signedIn) {
         const { error } = await mobileSupabase
           .from('profiles')
-          .update({ kyc_status: nextStatus })
+          .update(kycUpdates)
           .eq('id', profile.id);
         if (error) throw error;
       }
       setKycMaskPreview(`${kycDocType} (${kycCountry}) · ${maskIdentityNumber(kycDocNumber)}`);
-      setProfile((prev) => ({ ...prev, kyc_status: nextStatus }));
+      setProfile((prev) => ({ ...prev, ...kycUpdates }));
       setKycDocNumber('');
-      setStatusMessage('KYC submitted. Status is now Under Review.');
+      setStatusMessage('KYC submitted. Verification status is now Under Review.');
     } catch (err: any) {
       setErrorMessage(err?.message || 'KYC submission failed.');
     } finally {
@@ -391,6 +489,17 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
           />
         )}
 
+        {authMode === 'signup' && (
+          <TextInput
+            value={authConfirmPassword}
+            onChangeText={setAuthConfirmPassword}
+            placeholder="Confirm Password"
+            placeholderTextColor="#6b7280"
+            secureTextEntry
+            style={styles.input}
+          />
+        )}
+
         <TouchableOpacity
           disabled={loading}
           onPress={
@@ -425,28 +534,10 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
       {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
       {statusMessage ? <Text style={styles.successText}>{statusMessage}</Text> : null}
 
-      {/* Tier & Points Card */}
+      {/* Unified Member Portfolio Summary */}
       <View style={styles.card}>
         <View style={styles.rowBetween}>
-          <Text style={styles.badge}>CLUB TIER &amp; LOYALTY</Text>
-          <Text style={styles.pointsText}>{profile.loyalty_points.toLocaleString()} PTS</Text>
-        </View>
-        <Text style={styles.tierTitle}>{profile.loyalty_tier}</Text>
-        <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${progress.percent}%` }]} />
-        </View>
-        <Text style={styles.meta}>
-          {progress.nextTier
-            ? `${progress.pointsToNext.toLocaleString()} pts to ${progress.nextTier}`
-            : 'Highest Alliance tier achieved'}
-        </Text>
-        <Text style={styles.body}>{tierMeta.perksSummary}</Text>
-      </View>
-
-      {/* KYC & Referral Card */}
-      <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.badge}>KYC STATUS</Text>
+          <Text style={styles.badge}>MEMBER PORTFOLIO &amp; GOVERNANCE</Text>
           <Text
             style={[
               styles.kycPill,
@@ -460,7 +551,37 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
             {profile.kyc_status}
           </Text>
         </View>
-        {kycMaskPreview ? <Text style={styles.meta}>{kycMaskPreview}</Text> : null}
+
+        <View style={styles.portfolioGrid}>
+          <View style={styles.portfolioCell}>
+            <Text style={styles.meta}>ACTIVE TIER</Text>
+            <Text style={styles.portfolioValGold}>{profile.loyalty_tier}</Text>
+            <Text style={styles.meta}>{profile.loyalty_points.toLocaleString()} pts</Text>
+          </View>
+          <View style={styles.portfolioCell}>
+            <Text style={styles.meta}>CAPITAL COMMITTED</Text>
+            <Text style={styles.portfolioValGreen}>
+              €{portfolio.totalCapitalCommittedEur.toLocaleString()}
+            </Text>
+            <Text style={styles.meta}>{portfolio.activePledgesCount} active pledge(s)</Text>
+          </View>
+          <View style={styles.portfolioCell}>
+            <Text style={styles.meta}>VOTING POWER</Text>
+            <Text style={styles.portfolioValSky}>{portfolio.votingPower}x</Text>
+            <Text style={styles.meta}>{portfolio.votesCastCount} votes cast</Text>
+          </View>
+        </View>
+
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${progress.percent}%` }]} />
+        </View>
+        <Text style={styles.meta}>
+          {progress.nextTier
+            ? `${progress.pointsToNext.toLocaleString()} pts to ${progress.nextTier}`
+            : 'Highest Alliance tier achieved'}{' '}
+          · {tierMeta.baseVotingWeight}x base weight
+        </Text>
+        {kycMaskPreview ? <Text style={[styles.meta, { marginTop: 4 }]}>{kycMaskPreview}</Text> : null}
 
         <View style={styles.referralBox}>
           <View>
@@ -473,16 +594,30 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
         </View>
       </View>
 
-      {/* Editable Profile Form */}
+      {/* Onboarding & Profile Details */}
       <View style={styles.card}>
-        <Text style={styles.badge}>EDIT MEMBER PROFILE</Text>
+        <Text style={styles.badge}>ONBOARDING, CONTACT &amp; TIER SELECTION</Text>
         <TextInput
           value={editName}
           onChangeText={setEditName}
-          placeholder="Full Name"
+          placeholder="Legal Full Name"
           placeholderTextColor="#6b7280"
-          style={styles.input}
+          style={[styles.input, fieldErrors.fullName ? styles.inputError : null]}
         />
+        {fieldErrors.fullName ? <Text style={styles.fieldErrorText}>{fieldErrors.fullName}</Text> : null}
+
+        <TextInput
+          value={editPhone}
+          onChangeText={setEditPhone}
+          placeholder="Contact Phone (+351 912 345 678)"
+          placeholderTextColor="#6b7280"
+          keyboardType="phone-pad"
+          style={[styles.input, fieldErrors.phoneNumber ? styles.inputError : null]}
+        />
+        {fieldErrors.phoneNumber ? (
+          <Text style={styles.fieldErrorText}>{fieldErrors.phoneNumber}</Text>
+        ) : null}
+
         <View style={styles.twoCol}>
           <TextInput
             value={editCity}
@@ -496,17 +631,38 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
             onChangeText={setEditCountry}
             placeholder="Country"
             placeholderTextColor="#6b7280"
-            style={[styles.input, styles.halfInput]}
+            style={[styles.input, styles.halfInput, fieldErrors.country ? styles.inputError : null]}
           />
         </View>
-        <TouchableOpacity disabled={loading} onPress={handleSaveProfile} style={styles.primaryBtn}>
-          <Text style={styles.primaryBtnText}>Save Profile</Text>
+        {fieldErrors.country ? <Text style={styles.fieldErrorText}>{fieldErrors.country}</Text> : null}
+
+        <Text style={[styles.meta, { marginBottom: 6 }]}>SELECT MEMBERSHIP TIER</Text>
+        <View style={styles.tierRow}>
+          {CLUB_TIERS.map((tier) => (
+            <TouchableOpacity
+              key={tier}
+              onPress={() => setEditTier(tier)}
+              style={[styles.tierChip, editTier === tier && styles.tierChipActive]}
+            >
+              <Text style={[styles.tierChipText, editTier === tier && styles.tierChipTextActive]}>
+                {tier} ({CLUB_TIER_CONFIG[tier].baseVotingWeight}x)
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <TouchableOpacity
+          disabled={loading}
+          onPress={handleSaveOnboardingProfile}
+          style={styles.primaryBtn}
+        >
+          <Text style={styles.primaryBtnText}>Save Onboarding &amp; Profile</Text>
         </TouchableOpacity>
       </View>
 
       {/* KYC Submission Form */}
       <View style={styles.card}>
-        <Text style={styles.badge}>KYC VERIFICATION SUBMISSION</Text>
+        <Text style={styles.badge}>KYC VERIFICATION</Text>
         <View style={styles.twoCol}>
           <TextInput
             value={kycDocType}
@@ -520,16 +676,19 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
             onChangeText={setKycCountry}
             placeholder="Issuing Country"
             placeholderTextColor="#6b7280"
-            style={[styles.input, styles.halfInput]}
+            style={[styles.input, styles.halfInput, fieldErrors.documentCountry ? styles.inputError : null]}
           />
         </View>
         <TextInput
           value={kycDocNumber}
           onChangeText={setKycDocNumber}
-          placeholder="Document Reference Number"
+          placeholder="Document Reference Number (last 4 stored)"
           placeholderTextColor="#6b7280"
-          style={styles.input}
+          style={[styles.input, fieldErrors.documentNumber ? styles.inputError : null]}
         />
+        {fieldErrors.documentNumber ? (
+          <Text style={styles.fieldErrorText}>{fieldErrors.documentNumber}</Text>
+        ) : null}
         <TouchableOpacity
           disabled={loading || profile.kyc_status === 'Verified'}
           onPress={handleSubmitKyc}
@@ -538,6 +697,22 @@ export default function MemberPortal({ onSessionChange }: MemberPortalProps) {
           <Text style={styles.secondaryBtnText}>
             {profile.kyc_status === 'Verified' ? 'Identity Verified' : 'Submit for KYC Review'}
           </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Update Password */}
+      <View style={styles.card}>
+        <Text style={styles.badge}>ACCOUNT SECURITY · CHANGE PASSWORD</Text>
+        <TextInput
+          value={newPassword}
+          onChangeText={setNewPassword}
+          placeholder="New Password (10+ characters)"
+          placeholderTextColor="#6b7280"
+          secureTextEntry
+          style={styles.input}
+        />
+        <TouchableOpacity disabled={loading} onPress={handleUpdatePassword} style={styles.secondaryBtn}>
+          <Text style={styles.secondaryBtnText}>Update Password</Text>
         </TouchableOpacity>
       </View>
 
@@ -560,10 +735,24 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   badge: { color: '#fbbf24', fontSize: 11, fontWeight: '700', marginBottom: 6, letterSpacing: 0.8 },
   title: { color: '#ffffff', fontSize: 17, fontWeight: '700', marginBottom: 10 },
-  tierTitle: { color: '#fbbf24', fontSize: 22, fontWeight: '800', marginBottom: 8 },
-  pointsText: { color: '#e5e7eb', fontSize: 12, fontWeight: '700' },
-  body: { color: '#d1d5db', fontSize: 12, lineHeight: 18, marginTop: 6 },
   meta: { color: '#9ca3af', fontSize: 11 },
+  portfolioGrid: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+    marginBottom: 12,
+  },
+  portfolioCell: {
+    flex: 1,
+    backgroundColor: '#090d16',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#1f2937',
+  },
+  portfolioValGold: { color: '#fbbf24', fontSize: 15, fontWeight: '800', marginVertical: 2 },
+  portfolioValGreen: { color: '#34d399', fontSize: 15, fontWeight: '800', marginVertical: 2 },
+  portfolioValSky: { color: '#38bdf8', fontSize: 15, fontWeight: '800', marginVertical: 2 },
   modeRow: { flexDirection: 'row', gap: 6, marginBottom: 12 },
   modeBtn: {
     flex: 1,
@@ -588,8 +777,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginBottom: 10,
   },
+  inputError: { borderColor: '#ef4444' },
+  fieldErrorText: { color: '#fca5a5', fontSize: 11, marginTop: -6, marginBottom: 8 },
   twoCol: { flexDirection: 'row', gap: 8 },
   halfInput: { flex: 1 },
+  tierRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
+  tierChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: '#090d16',
+    borderWidth: 1,
+    borderColor: '#374151',
+  },
+  tierChipActive: { backgroundColor: '#f59e0b', borderColor: '#f59e0b' },
+  tierChipText: { color: '#d1d5db', fontSize: 11, fontWeight: '600' },
+  tierChipTextActive: { color: '#000000', fontWeight: '800' },
   primaryBtn: {
     backgroundColor: '#f59e0b',
     borderRadius: 10,

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Shield, Lock, Mail, User, MapPin, Globe, Eye, EyeOff, AlertCircle, CheckCircle2, ArrowRight } from 'lucide-react';
 import TermsModal from '@/components/TermsModal';
 import { createClient } from '@/lib/supabase/client';
+import { validateSignupInput } from '@/lib/memberProfile';
 
 export default function SignupPage() {
   const router = useRouter();
@@ -34,18 +35,16 @@ export default function SignupPage() {
     e.preventDefault();
     setError(null);
 
-    if (!fullName.trim() || !email.trim() || !city.trim() || !country.trim() || !password || !confirmPassword) {
-      setError('Please fill in all required fields including city and country.');
-      return;
-    }
-
-    if (password.length < 10) {
-      setError('Password must be at least 10 characters long.');
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.');
+    const validationError = validateSignupInput({
+      fullName,
+      email,
+      city,
+      country,
+      password,
+      confirmPassword,
+    });
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
@@ -95,16 +94,21 @@ export default function SignupPage() {
       if (data.user && data.session) {
         await supabase
           .from('profiles')
-          .update({
-            full_name: fullName.trim(),
-            city: city.trim(),
-            country: country.trim(),
-          })
-          .eq('id', data.user.id);
+          .upsert(
+            {
+              id: data.user.id,
+              full_name: fullName.trim(),
+              email: email.trim(),
+              city: city.trim(),
+              country: country.trim(),
+              onboarding_completed: false,
+            },
+            { onConflict: 'id' }
+          );
       }
 
-      // Record terms acceptance
-      if (data.user) {
+      // Record terms acceptance (only when session is active for RLS)
+      if (data.user && data.session) {
         await supabase.from('terms_acceptances').insert({
           user_id: data.user.id,
           terms_version: termsData.termsVersion,
@@ -113,6 +117,13 @@ export default function SignupPage() {
           proposal_framework_acknowledged: termsData.proposalFrameworkAcknowledged,
           user_agent: typeof window !== 'undefined' ? window.navigator.userAgent : '',
         });
+      }
+
+      if (data.user && !data.session) {
+        setError(
+          'Account created! Please check your email and click the confirmation link before signing in.'
+        );
+        return;
       }
 
       // Redirect to mandatory 2FA enrollment

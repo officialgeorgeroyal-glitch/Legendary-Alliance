@@ -1,7 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from './supabase/client';
 
-const defaultWebSupabase = createClient();
+let cachedWebSupabase: SupabaseClient | null = null;
+
+function getDefaultWebSupabase(): SupabaseClient {
+  if (!cachedWebSupabase) {
+    cachedWebSupabase = createClient();
+  }
+  return cachedWebSupabase;
+}
 
 export type AssetCategory =
   | 'Football Club'
@@ -234,7 +241,9 @@ export function resetProposals(_storage?: KeyValueStorageAdapter): AssetProposal
 
 // --- Live Supabase Functions (asset_proposals, proposal_votes, capital_pledges) ---
 
-export async function fetchLiveProposals(client: SupabaseClient = defaultWebSupabase): Promise<AssetProposal[]> {
+export async function fetchLiveProposals(
+  client: SupabaseClient = getDefaultWebSupabase()
+): Promise<AssetProposal[]> {
   const [{ data: proposals, error: pErr }, { data: votes, error: vErr }, { data: auth }] =
     await Promise.all([
       client.from('asset_proposals').select('*').order('created_at', { ascending: false }),
@@ -246,7 +255,7 @@ export async function fetchLiveProposals(client: SupabaseClient = defaultWebSupa
   if (vErr) throw vErr;
 
   if (!proposals || proposals.length === 0) {
-    return SEED_PROPOSALS;
+    return [];
   }
 
   let fundingMap = new Map<string, number>();
@@ -295,7 +304,7 @@ export async function createLiveProposal(
     summary: string;
     status?: ProposalStatus;
   },
-  client: SupabaseClient = defaultWebSupabase
+  client: SupabaseClient = getDefaultWebSupabase()
 ) {
   const { data: auth, error: authErr } = await client.auth.getUser();
   if (authErr || !auth.user) throw new Error('Please sign in to submit a proposal.');
@@ -321,7 +330,7 @@ export async function createLiveProposal(
 export async function castLiveVote(
   proposalId: string,
   choice: VoteChoice,
-  client: SupabaseClient = defaultWebSupabase
+  client: SupabaseClient = getDefaultWebSupabase()
 ) {
   const { data: auth, error: authErr } = await client.auth.getUser();
   if (authErr || !auth.user) throw new Error('Please sign in to cast a vote.');
@@ -351,7 +360,7 @@ export async function castLiveVote(
 
 export async function getProposalVotesSummary(
   proposalId: string,
-  client: SupabaseClient = defaultWebSupabase
+  client: SupabaseClient = getDefaultWebSupabase()
 ) {
   const { data: auth } = await client.auth.getUser();
   const { data, error } = await client
@@ -373,10 +382,10 @@ export async function getProposalVotesSummary(
 }
 
 export async function fetchMyCapitalPledges(
-  client: SupabaseClient = defaultWebSupabase
+  client: SupabaseClient = getDefaultWebSupabase()
 ): Promise<CapitalPledgeRecord[]> {
   const { data: auth } = await client.auth.getUser();
-  if (!auth.user) return SEED_PLEDGES;
+  if (!auth.user) return [];
 
   const { data, error } = await client
     .from('capital_pledges')
@@ -406,7 +415,7 @@ export async function submitCapitalPledge(
     pledgeType: 'Non-Binding' | 'Active Commitment';
     notes?: string;
   },
-  client: SupabaseClient = defaultWebSupabase
+  client: SupabaseClient = getDefaultWebSupabase()
 ): Promise<{ pointsAwarded: number; record: any }> {
   const { data: auth, error: authErr } = await client.auth.getUser();
   if (authErr || !auth.user) throw new Error('Please sign in to submit a capital pledge.');

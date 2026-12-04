@@ -146,6 +146,7 @@ export default function AssetGovernanceWorkspace() {
 
     try {
       await castLiveVote(proposalId, choice, supabase);
+      setProposals(await fetchLiveProposals(supabase));
       setBanner({ type: 'success', text: 'Your governance vote has been recorded.' });
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Unable to persist vote.' });
@@ -281,8 +282,9 @@ export default function AssetGovernanceWorkspace() {
       setPledgeNotes('');
       setBanner({
         type: 'success',
-        text: `Capital pledge of EUR ${amount.toLocaleString()} recorded (+${pointsAwarded} loyalty points).`,
+        text: `Sandbox contribution of EUR ${amount.toLocaleString()} recorded (+${pointsAwarded} loyalty points). No payment was processed.`,
       });
+      if (isSignedIn) await loadWorkspace();
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Unable to submit capital pledge.' });
     } finally {
@@ -863,7 +865,7 @@ export default function AssetGovernanceWorkspace() {
                   disabled={submittingPledge}
                   className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-gradient-to-r from-gold-400 via-gold-500 to-amber-600 text-slate-950 hover:brightness-110 transition-all disabled:opacity-50"
                 >
-                  {submittingPledge ? 'Recording Pledge...' : 'Submit Capital Pledge'}
+                  {submittingPledge ? 'Recording contribution…' : 'Contribute Funds'}
                 </button>
               </form>
             ) : (

@@ -71,6 +71,16 @@ export { getSupabaseEnvConfig, supabaseInsert, supabaseSelect } from './supabase
 export type { SupabaseEnvConfig, SupabaseRestResponse } from './supabaseBridge';
 
 export {
+  createMemberContribution,
+  fetchAcquisitionFunding,
+  fetchAllianceDashboard,
+  fetchMemberContributionLedger,
+  fetchMemberProfile,
+  updateMemberProfile,
+} from './services/alliance-service';
+export type { MemberTier } from './services/alliance-service';
+
+export {
   CLUB_TIER_CONFIG,
   createDemoMemberProfile,
   getTierProgress,

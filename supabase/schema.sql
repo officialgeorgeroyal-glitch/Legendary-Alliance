@@ -6,13 +6,21 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   full_name text not null,
   email text unique not null,
+  phone_number text,
   city text,
   country text,
   loyalty_points integer not null default 0,
-  loyalty_tier text not null default 'Bronze',
-  kyc_status text not null default 'Pending',
+  loyalty_tier text not null default 'Bronze' check (loyalty_tier in ('Bronze', 'Silver', 'Gold', 'Founding Partner')),
+  membership_tier text not null default 'Bronze' check (membership_tier in ('Bronze', 'Silver', 'Gold', 'Founding Partner')),
+  onboarding_completed boolean not null default false,
+  kyc_status text not null default 'Pending' check (kyc_status in ('Pending', 'Under Review', 'Verified')),
+  kyc_document_type text,
+  kyc_document_country text,
+  kyc_document_last4 text,
+  kyc_submitted_at timestamptz,
   referral_code text unique,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
 -- 2. Asset Acquisition Proposals (Clubs, Training Facilities, Hospitality, Football Tech)
@@ -165,12 +173,18 @@ alter table public.conference_rooms enable row level security;
 alter table public.contributions enable row level security;
 alter table public.capital_pledges enable row level security;
 
--- RLS Policies: Profiles (own row read/update only)
+-- RLS Policies: Profiles (own row read/insert/update only)
 drop policy if exists "Authenticated read own profile" on public.profiles;
 create policy "Authenticated read own profile"
   on public.profiles for select
   to authenticated
   using (auth.uid() = id);
+
+drop policy if exists "Authenticated insert own profile" on public.profiles;
+create policy "Authenticated insert own profile"
+  on public.profiles for insert
+  to authenticated
+  with check (auth.uid() = id);
 
 drop policy if exists "Authenticated update own profile" on public.profiles;
 create policy "Authenticated update own profile"

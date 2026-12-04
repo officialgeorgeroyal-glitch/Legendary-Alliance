@@ -141,6 +141,7 @@ export default function ProposalsHub({ isSignedIn }: ProposalsHubProps) {
 
     try {
       await castLiveVote(proposalId, choice, mobileSupabase);
+      setProposals(await fetchLiveProposals(mobileSupabase));
       setBanner({ type: 'success', text: 'Governance vote synced to Supabase.' });
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Unable to sync vote.' });
@@ -261,8 +262,9 @@ export default function ProposalsHub({ isSignedIn }: ProposalsHubProps) {
       setPledgeNotes('');
       setBanner({
         type: 'success',
-        text: `Pledged EUR ${amount.toLocaleString()} (+${pointsAwarded} loyalty points).`,
+        text: `Sandbox contribution of EUR ${amount.toLocaleString()} recorded (+${pointsAwarded} loyalty points). No payment was processed.`,
       });
+      if (mobileSupabase && isSignedIn) loadLiveFeed();
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Unable to submit pledge.' });
     } finally {

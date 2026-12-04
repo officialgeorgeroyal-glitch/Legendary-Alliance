@@ -17,17 +17,24 @@ import {
   Sparkles,
   User,
   AlertCircle,
+  Wallet,
+  Vote,
+  Phone,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
+  CLUB_TIERS,
   CLUB_TIER_CONFIG,
+  ClubLoyaltyTier,
   MemberKycStatus,
+  MemberPortfolioSummary,
   MemberProfile,
   createDemoMemberProfile,
+  extractDocumentLast4,
+  fetchMemberPortfolio,
+  fetchOrCreateMemberProfile,
   getTierProgress,
   maskIdentityNumber,
-  normalizeKycStatus,
-  normalizeLoyaltyTier,
 } from '@/lib/memberProfile';
 
 export default function ProfilePage() {
@@ -44,8 +51,18 @@ export default function ProfilePage() {
 
   // Editable Profile Form
   const [fullName, setFullName] = useState(profile.full_name);
+  const [phoneNumber, setPhoneNumber] = useState(profile.phone_number ?? '');
   const [city, setCity] = useState(profile.city ?? '');
   const [country, setCountry] = useState(profile.country ?? '');
+  const [membershipTier, setMembershipTier] = useState<ClubLoyaltyTier>(profile.membership_tier);
+  const [portfolio, setPortfolio] = useState<MemberPortfolioSummary>({
+    totalCapitalCommittedEur: 0,
+    activePledgesCount: 0,
+    completedContributionsEur: 0,
+    votesCastCount: 0,
+    votingPower: 1,
+    votingPowerBreakdown: { tierWeight: 1, capitalBonus: 0, kycMultiplier: 1 },
+  });
 
   // KYC Submission Form
   const [docType, setDocType] = useState('Passport');
@@ -64,50 +81,32 @@ export default function ProfilePage() {
         } = await supabase.auth.getUser();
 
         if (userErr || !user) {
-          if (active) setLoading(false);
+          const demoPort = await fetchMemberPortfolio(null, profile, false);
+          if (active) {
+            setPortfolio(demoPort);
+            setLoading(false);
+          }
           return;
         }
 
-        const { data: row, error: profileErr } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', user.id)
-          .maybeSingle();
-
+        const loaded = await fetchOrCreateMemberProfile(supabase, user);
+        const port = await fetchMemberPortfolio(supabase, loaded, true);
         if (!active) return;
 
-        if (!profileErr && row) {
-          const loaded: MemberProfile = {
-            id: row.id,
-            full_name: row.full_name || user.user_metadata?.full_name || 'Alliance Member',
-            email: row.email || user.email || '',
-            city: row.city ?? null,
-            country: row.country ?? null,
-            loyalty_points: Number(row.loyalty_points ?? 0),
-            loyalty_tier: normalizeLoyaltyTier(row.loyalty_tier),
-            kyc_status: normalizeKycStatus(row.kyc_status),
-            referral_code: row.referral_code ?? null,
-            created_at: row.created_at,
-          };
-          setIsLiveSession(true);
-          setProfile(loaded);
-          setFullName(loaded.full_name);
-          setCity(loaded.city ?? '');
-          setCountry(loaded.country ?? '');
-          setDocCountry(loaded.country ?? 'Portugal');
-        } else {
-          const fallback = createDemoMemberProfile({
-            id: user.id,
-            email: user.email || '',
-            full_name: user.user_metadata?.full_name || 'Alliance Member',
-            city: user.user_metadata?.city ?? null,
-            country: user.user_metadata?.country ?? null,
-          });
-          setIsLiveSession(true);
-          setProfile(fallback);
-          setFullName(fallback.full_name);
-          setCity(fallback.city ?? '');
-          setCountry(fallback.country ?? '');
+        setIsLiveSession(true);
+        setProfile(loaded);
+        setPortfolio(port);
+        setFullName(loaded.full_name);
+        setPhoneNumber(loaded.phone_number ?? '');
+        setCity(loaded.city ?? '');
+        setCountry(loaded.country ?? '');
+        setMembershipTier(loaded.membership_tier);
+        setDocType(loaded.kyc_document_type || 'Passport');
+        setDocCountry(loaded.kyc_document_country || loaded.country || 'Portugal');
+        if (loaded.kyc_document_last4) {
+          setSubmittedMaskedDoc(
+            `${loaded.kyc_document_type || 'ID'} (${loaded.kyc_document_country || loaded.country || 'Global'}) • ${maskIdentityNumber(loaded.kyc_document_last4)}`
+          );
         }
       } catch {
         // Keep demo profile when Supabase env is unconfigured
@@ -134,8 +133,11 @@ export default function ProfilePage() {
     try {
       const updates = {
         full_name: fullName.trim(),
+        phone_number: phoneNumber.trim() || null,
         city: city.trim() || null,
         country: country.trim() || null,
+        membership_tier: membershipTier,
+        loyalty_tier: membershipTier,
       };
 
       if (isLiveSession) {
@@ -143,8 +145,11 @@ export default function ProfilePage() {
         if (error) throw error;
       }
 
-      setProfile((prev) => ({ ...prev, ...updates }));
-      setFeedback({ type: 'success', text: 'Member profile updated successfully.' });
+      const updatedProfile = { ...profile, ...updates };
+      setProfile(updatedProfile);
+      const updatedPort = await fetchMemberPortfolio(supabase, updatedProfile, isLiveSession);
+      setPortfolio(updatedPort);
+      setFeedback({ type: 'success', text: 'Member profile and tier updated successfully.' });
     } catch (err: any) {
       setFeedback({ type: 'error', text: err?.message || 'Unable to update profile.' });
     } finally {
@@ -167,16 +172,24 @@ export default function ProfilePage() {
     setSubmittingKyc(true);
     try {
       const nextStatus: MemberKycStatus = 'Under Review';
+      const last4 = extractDocumentLast4(docNumber);
+      const kycUpdates = {
+        kyc_status: nextStatus,
+        kyc_document_type: docType,
+        kyc_document_country: docCountry.trim() || country.trim() || 'Portugal',
+        kyc_document_last4: last4,
+        kyc_submitted_at: new Date().toISOString(),
+      };
       if (isLiveSession) {
         const { error } = await supabase
           .from('profiles')
-          .update({ kyc_status: nextStatus })
+          .update(kycUpdates)
           .eq('id', profile.id);
         if (error) throw error;
       }
 
       setSubmittedMaskedDoc(`${docType} (${docCountry}) • ${maskIdentityNumber(docNumber)}`);
-      setProfile((prev) => ({ ...prev, kyc_status: nextStatus }));
+      setProfile((prev) => ({ ...prev, ...kycUpdates }));
       setDocNumber('');
       setFeedback({
         type: 'success',
@@ -306,12 +319,12 @@ export default function ProfilePage() {
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Club Tier & Points */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Active Tier & Points */}
           <div className="glass-card rounded-2xl p-5 border border-gold-500/25 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
-                Club Tier
+                Active Tier
               </span>
               <Award className="w-4 h-4 text-gold-400" />
             </div>
@@ -332,7 +345,41 @@ export default function ProfilePage() {
                 ? `${progress.pointsToNext.toLocaleString()} pts to ${progress.nextTier}`
                 : 'Highest Alliance tier achieved'}
             </p>
-            <p className="text-[11px] text-slate-300 leading-relaxed">{tierMeta.perksSummary}</p>
+          </div>
+
+          {/* Total Capital Committed */}
+          <div className="glass-card rounded-2xl p-5 border border-emerald-500/25 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                Total Capital Committed
+              </span>
+              <Wallet className="w-4 h-4 text-emerald-400" />
+            </div>
+            <div className="text-2xl font-bold text-emerald-300">
+              €{portfolio.totalCapitalCommittedEur.toLocaleString()}
+            </div>
+            <p className="text-[11px] text-slate-400">
+              {portfolio.activePledgesCount} active pledge{portfolio.activePledgesCount === 1 ? '' : 's'} · €
+              {portfolio.completedContributionsEur.toLocaleString()} direct contributions
+            </p>
+          </div>
+
+          {/* Voting Power */}
+          <div className="glass-card rounded-2xl p-5 border border-sky-500/25 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                Governance Voting Power
+              </span>
+              <Vote className="w-4 h-4 text-sky-400" />
+            </div>
+            <div className="flex items-baseline justify-between">
+              <span className="text-2xl font-bold text-sky-300">{portfolio.votingPower}x</span>
+              <span className="text-xs text-slate-400">{portfolio.votesCastCount} votes cast</span>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              {portfolio.votingPowerBreakdown.tierWeight}x tier + {portfolio.votingPowerBreakdown.capitalBonus} capital
+              {portfolio.votingPowerBreakdown.kycMultiplier > 1 ? ' × 1.5 KYC verified' : ''}
+            </p>
           </div>
 
           {/* KYC Status */}
@@ -433,6 +480,40 @@ export default function ProfilePage() {
                 onChange={(e) => setFullName(e.target.value)}
                 className="w-full px-3.5 py-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-gold-500"
               />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                  Contact Phone
+                </label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                  <input
+                    type="tel"
+                    value={phoneNumber}
+                    onChange={(e) => setPhoneNumber(e.target.value)}
+                    placeholder="+351 912 345 678"
+                    className="w-full pl-9 pr-3 py-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-gold-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                  Membership Tier
+                </label>
+                <select
+                  value={membershipTier}
+                  onChange={(e) => setMembershipTier(e.target.value as ClubLoyaltyTier)}
+                  className="w-full px-3 py-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-gold-500"
+                >
+                  {CLUB_TIERS.map((tier) => (
+                    <option key={tier} value={tier}>
+                      {tier} ({CLUB_TIER_CONFIG[tier].baseVotingWeight}x Vote)
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

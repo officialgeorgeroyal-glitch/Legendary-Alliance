@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Shield, Lock, Mail, Eye, EyeOff, AlertCircle, ArrowRight } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { isValidEmail } from '@/lib/memberProfile';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -18,17 +19,22 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
+
+    if (!isValidEmail(email) || !password) {
+      setError('Enter a valid email address and password.');
+      return;
+    }
+
+    setLoading(true);
 
     try {
       const { data, error: loginError } = await supabase.auth.signInWithPassword({
-        email,
+        email: email.trim(),
         password,
       });
 
       if (loginError) {
-        // Fallback for placeholder/development
         if (loginError.message.includes('placeholder') || loginError.message.includes('fetch failed')) {
           router.push('/auth/mfa/challenge');
           return;
@@ -41,6 +47,18 @@ export default function LoginPage() {
       if (aalData?.nextLevel === 'aal2' && aalData?.currentLevel !== 'aal2') {
         router.push('/auth/mfa/challenge');
         return;
+      }
+
+      if (data.user) {
+        const { data: profileRow } = await supabase
+          .from('profiles')
+          .select('onboarding_completed')
+          .eq('id', data.user.id)
+          .maybeSingle();
+        if (profileRow && profileRow.onboarding_completed === false) {
+          router.push('/onboarding');
+          return;
+        }
       }
 
       router.push('/dashboard');

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Shield,
@@ -13,12 +13,22 @@ import {
   AlertCircle,
   ExternalLink,
   Search,
-  Sparkles
+  Sparkles,
+  Phone,
+  User,
+  Crown
 } from 'lucide-react';
 import { AFRICAN_COUNTRIES, RESIDENCE_COUNTRIES } from '@/data/african-countries';
 import { POPULAR_AFRICAN_CLUBS, POPULAR_GLOBAL_CLUBS, AFRICAN_NATIONAL_TEAMS } from '@/data/football-clubs';
 import { MemberRole } from '@/types';
 import { createClient } from '@/lib/supabase/client';
+import {
+  CLUB_TIERS,
+  CLUB_TIER_CONFIG,
+  ClubLoyaltyTier,
+  fetchOrCreateMemberProfile,
+  validateOnboardingInput,
+} from '@/lib/memberProfile';
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -29,6 +39,11 @@ export default function OnboardingPage() {
   const [error, setError] = useState<string | null>(null);
 
   // Form Fields
+  const [fullName, setFullName] = useState<string>('');
+  const [phoneNumber, setPhoneNumber] = useState<string>('');
+  const [city, setCity] = useState<string>('');
+  const [membershipTier, setMembershipTier] = useState<ClubLoyaltyTier>('Bronze');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [role, setRole] = useState<MemberRole>('ENTHUSIAST');
   const [countryOfResidence, setCountryOfResidence] = useState<string>('GB');
   const [africanHeritageCountry, setAfricanHeritageCountry] = useState<string>('NG');
@@ -37,6 +52,36 @@ export default function OnboardingPage() {
   const [currentClub, setCurrentClub] = useState<string>('');
   const [formerClubs, setFormerClubs] = useState<string>('');
   const [transfermarktUrl, setTransfermarktUrl] = useState<string>('');
+
+  useEffect(() => {
+    let active = true;
+    async function hydrateProfile() {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user || !active) return;
+        const prof = await fetchOrCreateMemberProfile(supabase, user);
+        if (!active) return;
+        if (prof.full_name) setFullName(prof.full_name);
+        if (prof.phone_number) setPhoneNumber(prof.phone_number);
+        if (prof.city) setCity(prof.city);
+        setMembershipTier(prof.membership_tier);
+        if (prof.country) {
+          const matched = RESIDENCE_COUNTRIES.find(
+            (c) => c.name.toLowerCase() === prof.country?.toLowerCase() || c.code === prof.country
+          );
+          if (matched) setCountryOfResidence(matched.code);
+        }
+      } catch {
+        // Ignore offline/preview hydration errors
+      }
+    }
+    hydrateProfile();
+    return () => {
+      active = false;
+    };
+  }, [supabase]);
 
   const isAthlete = role === 'CURRENT_FOOTBALLER' || role === 'FORMER_FOOTBALLER';
   const totalSteps = isAthlete ? 4 : 3;
@@ -51,11 +96,28 @@ export default function OnboardingPage() {
     }
   };
 
+  const resolvedCountryName =
+    RESIDENCE_COUNTRIES.find((c) => c.code === countryOfResidence)?.name || countryOfResidence;
+
   const handleNext = () => {
     setError(null);
-    if (step === 1 && !role) {
-      setError('Please select your member role.');
-      return;
+    setFieldErrors({});
+    if (step === 1) {
+      const errs = validateOnboardingInput({
+        fullName,
+        country: resolvedCountryName,
+        phoneNumber,
+        membershipTier,
+      });
+      if (Object.keys(errs).length > 0) {
+        setFieldErrors(errs);
+        setError('Please complete all required member identity, contact, and tier fields.');
+        return;
+      }
+      if (!role) {
+        setError('Please select your member role.');
+        return;
+      }
     }
     if (step === 2 && (!countryOfResidence || !africanHeritageCountry)) {
       setError('Please specify both your country of residence and your African heritage.');
@@ -83,14 +145,14 @@ export default function OnboardingPage() {
       } = await supabase.auth.getUser();
 
       const profilePayload = {
-        role,
-        country_of_residence: countryOfResidence,
-        african_heritage_country: africanHeritageCountry,
-        african_national_team: africanNationalTeam,
-        favorite_football_clubs: favoriteClubs,
-        current_club: isAthlete ? currentClub : null,
-        former_clubs: isAthlete ? formerClubs : null,
-        transfermarkt_url: isAthlete ? transfermarktUrl : null,
+        id: user?.id,
+        full_name: fullName.trim(),
+        email: user?.email ?? undefined,
+        phone_number: phoneNumber.trim(),
+        city: city.trim() || null,
+        country: resolvedCountryName,
+        membership_tier: membershipTier,
+        loyalty_tier: membershipTier,
         onboarding_completed: true,
         updated_at: new Date().toISOString(),
       };
@@ -98,19 +160,17 @@ export default function OnboardingPage() {
       if (user) {
         const { error: upsertError } = await supabase
           .from('profiles')
-          .update(profilePayload)
-          .eq('id', user.id);
+          .upsert(profilePayload, { onConflict: 'id' });
 
         if (upsertError && !upsertError.message.includes('placeholder')) {
           throw upsertError;
         }
       }
 
-      // Proceed immediately to AI Identity Verification (KYC)
+      // Proceed immediately to Identity Verification (KYC)
       router.push('/kyc');
     } catch (err: any) {
-      // Fallback for preview mode
-      router.push('/kyc');
+      setError(err?.message || 'Unable to save onboarding details. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -172,13 +232,131 @@ export default function OnboardingPage() {
 
       {/* Step Container Card */}
       <div className="glass-card p-8 rounded-2xl border border-gold-500/25 relative shadow-2xl max-w-2xl mx-auto">
-        {/* STEP 1: MEMBER ROLE SELECTION */}
+        {/* STEP 1: IDENTITY, CONTACT, TIER & ROLE */}
         {step === 1 && (
           <div className="space-y-6">
             <div>
               <h2 className="text-xl font-bold text-white font-display mb-1">
-                Select Your Member Role
+                Identity, Contact &amp; Membership Tier
               </h2>
+              <p className="text-xs text-slate-400">
+                Confirm your legal details, contact number, and preferred Alliance membership tier.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                  Legal Full Name
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                  <input
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Full legal name"
+                    className={`w-full pl-9 pr-3 py-2.5 bg-slate-950 border rounded-xl text-sm text-white focus:outline-none ${
+                      fieldErrors.fullName ? 'border-red-500' : 'border-slate-800 focus:border-gold-500'
+                    }`}
+                  />
+                </div>
+                {fieldErrors.fullName && (
+                  <p className="text-[11px] text-red-400 mt-1">{fieldErrors.fullName}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                  Contact Phone Number
+                </label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                  <input
+                    type="tel"
+                    value={phoneNumber}
+                    onChange={(e) => setPhoneNumber(e.target.value)}
+                    placeholder="+351 912 345 678"
+                    className={`w-full pl-9 pr-3 py-2.5 bg-slate-950 border rounded-xl text-sm text-white focus:outline-none ${
+                      fieldErrors.phoneNumber ? 'border-red-500' : 'border-slate-800 focus:border-gold-500'
+                    }`}
+                  />
+                </div>
+                {fieldErrors.phoneNumber && (
+                  <p className="text-[11px] text-red-400 mt-1">{fieldErrors.phoneNumber}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                  Country of Residence
+                </label>
+                <select
+                  value={countryOfResidence}
+                  onChange={(e) => setCountryOfResidence(e.target.value)}
+                  className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-gold-500"
+                >
+                  {RESIDENCE_COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name} ({c.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                  City
+                </label>
+                <input
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="Lisbon, London, Lagos..."
+                  className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-gold-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                Select Membership Tier
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {CLUB_TIERS.map((tier) => {
+                  const meta = CLUB_TIER_CONFIG[tier];
+                  const selected = membershipTier === tier;
+                  return (
+                    <button
+                      type="button"
+                      key={tier}
+                      onClick={() => setMembershipTier(tier)}
+                      className={`text-left p-3.5 rounded-xl border transition-all ${
+                        selected
+                          ? 'bg-gold-500/15 border-gold-500 text-white'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-xs flex items-center gap-1.5">
+                          <Crown className="w-3.5 h-3.5 text-gold-400" />
+                          {tier}
+                        </span>
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-900 text-gold-300">
+                          {meta.baseVotingWeight}x Vote Weight
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1">{meta.commitmentGuide}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-bold text-white font-display mb-1">
+                Select Your Member Role
+              </h3>
               <p className="text-xs text-slate-400">
                 Choose the role that best defines your connection to African football.
               </p>

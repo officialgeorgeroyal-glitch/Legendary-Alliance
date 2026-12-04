@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -25,19 +25,36 @@ import {
   SEED_CHAT_MESSAGES,
   SEED_CONFERENCES,
 } from '../src/lib/communityHub';
-import { isMobileSupabaseConfigured } from './lib/supabase';
+import { isMobileSupabaseConfigured, mobileSupabase } from './lib/supabase';
 import MemberPortal from './components/MemberPortal';
 import ProposalsHub from './components/ProposalsHub';
+import AllianceDashboard from './components/AllianceDashboard';
 
-type MobileTab = 'Proposals' | 'News' | 'Clubs' | 'Chat' | 'Live' | 'Profile';
+type MobileTab = 'Dashboard' | 'Proposals' | 'News' | 'Clubs' | 'Chat' | 'Live' | 'Profile';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<MobileTab>('Proposals');
+  const [activeTab, setActiveTab] = useState<MobileTab>('Dashboard');
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [teams, setTeams] = useState(SEED_TEAMS);
   const [selectedCity, setSelectedCity] = useState('Lisbon');
   const [messages, setMessages] = useState<ChatMessage[]>(SEED_CHAT_MESSAGES);
   const [draftMsg, setDraftMsg] = useState('');
+
+  useEffect(() => {
+    if (!mobileSupabase) return;
+
+    mobileSupabase.auth.getSession().then(({ data }) => {
+      setIsSignedIn(Boolean(data.session?.user));
+    });
+
+    const { data: listener } = mobileSupabase.auth.onAuthStateChange((_event, session) => {
+      setIsSignedIn(Boolean(session?.user));
+    });
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, []);
 
   const supabaseStatus = isMobileSupabaseConfigured
     ? isSignedIn
@@ -73,8 +90,8 @@ export default function App() {
         <Text style={styles.subtitle}>Global Football Assets &amp; Member Governance</Text>
       </View>
 
-      <View style={styles.tabRow}>
-        {(['Proposals', 'News', 'Clubs', 'Chat', 'Live', 'Profile'] as MobileTab[]).map((tab) => (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
+        {(['Dashboard', 'Proposals', 'News', 'Clubs', 'Chat', 'Live', 'Profile'] as MobileTab[]).map((tab) => (
           <TouchableOpacity
             key={tab}
             onPress={() => setActiveTab(tab)}
@@ -83,9 +100,10 @@ export default function App() {
             <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>{tab}</Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </ScrollView>
 
       <ScrollView contentContainerStyle={styles.content}>
+        {activeTab === 'Dashboard' && <AllianceDashboard onOpenProfile={() => setActiveTab('Profile')} />}
         {activeTab === 'Proposals' && <ProposalsHub isSignedIn={isSignedIn} />}
 
         {activeTab === 'News' &&
@@ -192,9 +210,10 @@ const styles = StyleSheet.create({
   brand: { color: '#fbbf24', fontSize: 17, fontWeight: '800', letterSpacing: 1 },
   syncPill: { color: '#34d399', fontSize: 11, fontWeight: '700' },
   subtitle: { color: '#9ca3af', fontSize: 12, marginTop: 4 },
-  tabRow: { flexDirection: 'row', padding: 10, gap: 6 },
+  tabRow: { flexDirection: 'row', paddingHorizontal: 10, paddingVertical: 8, gap: 6 },
   tabBtn: {
-    flex: 1,
+    flexShrink: 0,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
     backgroundColor: '#111827',
