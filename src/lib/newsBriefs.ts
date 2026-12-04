@@ -5,6 +5,14 @@ export type NewsCategory =
   | 'Football Tech'
   | 'Alliance Updates';
 
+export const NEWS_IMAGE_ALTS: Record<NewsCategory, string> = {
+  'Club Acquisitions': 'Football on a pitch with a softly blurred stadium background',
+  'Training Facilities': 'Modern football academy complex with training pitches',
+  Hospitality: 'Private stadium hospitality lounge overlooking the pitch',
+  'Football Tech': 'Performance analytics tablet and coaching notes beside a training pitch',
+  'Alliance Updates': 'Players warming up on a floodlit football pitch',
+};
+
 export interface NewsBrief {
   id: string;
   title: string;
@@ -30,7 +38,7 @@ export const SEED_NEWS_BRIEFS: NewsBrief[] = [
     category: 'Training Facilities',
     summary:
       'Verified members can now review architectural feasibility briefs and pitch specifications for two regional youth development hubs.',
-    imageUrl: '/images/training-academy.png',
+    imageUrl: '/images/youth-training-academy.jpg',
     publishedAt: '2026-11-25',
     featured: true,
   },
@@ -40,7 +48,7 @@ export const SEED_NEWS_BRIEFS: NewsBrief[] = [
     category: 'Club Acquisitions',
     summary:
       'Due diligence dossiers covering stadium lease terms, squad valuation, and broadcast revenue splits are ready for member review.',
-    imageUrl: '/images/football-club.png',
+    imageUrl: '/images/football-club-matchball.jpg',
     publishedAt: '2026-11-24',
     featured: true,
   },
@@ -50,7 +58,7 @@ export const SEED_NEWS_BRIEFS: NewsBrief[] = [
     category: 'Hospitality',
     summary:
       'Pilot rollout combines VIP matchday lounge revenue sharing with wearable player telemetry across partner academies.',
-    imageUrl: '/images/sports-hospitality.png',
+    imageUrl: '/images/stadium-hospitality-suite.jpg',
     publishedAt: '2026-11-22',
     featured: false,
   },

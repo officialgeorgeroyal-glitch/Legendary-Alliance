@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   NewsBrief,
   NewsCategory,
+  NEWS_IMAGE_ALTS,
   SEED_NEWS_BRIEFS,
   loadNewsBriefs,
   resetNewsBriefs,
@@ -12,10 +13,10 @@ import {
 } from '@/lib/newsBriefs';
 
 const CATEGORY_IMAGES: Record<NewsCategory, string> = {
-  'Club Acquisitions': '/images/football-club.png',
-  'Training Facilities': '/images/training-academy.png',
-  Hospitality: '/images/sports-hospitality.png',
-  'Football Tech': '/images/football-technology.png',
+  'Club Acquisitions': '/images/football-club-matchball.jpg',
+  'Training Facilities': '/images/youth-training-academy.jpg',
+  Hospitality: '/images/stadium-hospitality-suite.jpg',
+  'Football Tech': '/images/football-technology-analysis.jpg',
   'Alliance Updates': '/images/alliance-hero.png',
 };
 
@@ -141,7 +142,7 @@ export default function NewsBriefsPage() {
               <div>
                 <img
                   src={item.imageUrl}
-                  alt={item.title}
+                  alt={NEWS_IMAGE_ALTS[item.category]}
                   className="w-full h-40 object-cover border-b border-white/10"
                 />
                 <div className="p-4 space-y-2">

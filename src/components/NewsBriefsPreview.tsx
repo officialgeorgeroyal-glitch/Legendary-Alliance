@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { NewsBrief, SEED_NEWS_BRIEFS, loadNewsBriefs } from '@/lib/newsBriefs';
+import { NewsBrief, NEWS_IMAGE_ALTS, SEED_NEWS_BRIEFS, loadNewsBriefs } from '@/lib/newsBriefs';
 
 export default function NewsBriefsPreview({ limit = 3 }: { limit?: number }) {
   const [briefs, setBriefs] = useState<NewsBrief[]>(SEED_NEWS_BRIEFS.slice(0, limit));
@@ -49,7 +49,7 @@ export default function NewsBriefsPreview({ limit = 3 }: { limit?: number }) {
             <div>
               <img
                 src={item.imageUrl}
-                alt={item.title}
+                alt={NEWS_IMAGE_ALTS[item.category]}
                 className="w-full h-36 object-cover border-b border-white/10 group-hover:scale-[1.02] transition-transform"
               />
               <div className="p-4 space-y-1.5">

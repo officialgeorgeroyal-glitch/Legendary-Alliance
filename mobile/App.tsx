@@ -15,7 +15,7 @@ import {
   applyMemberVote,
   calculateApprovalPercentage,
 } from '../src/lib/proposals';
-import { SEED_NEWS_BRIEFS } from '../src/lib/newsBriefs';
+import { NEWS_IMAGE_ALTS, SEED_NEWS_BRIEFS } from '../src/lib/newsBriefs';
 import type { NewsCategory } from '../src/lib/newsBriefs';
 import {
   CITY_WEATHER_CATALOG,
@@ -35,10 +35,10 @@ import AllianceDashboard from './components/AllianceDashboard';
 type MobileTab = 'Dashboard' | 'Proposals' | 'News' | 'Clubs' | 'Chat' | 'Live' | 'Profile';
 
 const NEWS_ART: Record<NewsCategory, number> = {
-  'Club Acquisitions': require('./assets/football-club.png'),
-  'Training Facilities': require('./assets/training-academy.png'),
-  Hospitality: require('./assets/sports-hospitality.png'),
-  'Football Tech': require('./assets/football-technology.png'),
+  'Club Acquisitions': require('./assets/football-club-matchball.jpg'),
+  'Training Facilities': require('./assets/youth-training-academy.jpg'),
+  Hospitality: require('./assets/stadium-hospitality-suite.jpg'),
+  'Football Tech': require('./assets/football-technology-analysis.jpg'),
   'Alliance Updates': require('./assets/alliance-hero.png'),
 };
 
@@ -119,7 +119,7 @@ export default function App() {
         {activeTab === 'News' &&
           SEED_NEWS_BRIEFS.map((brief) => (
             <View key={brief.id} style={styles.card}>
-              <Image source={NEWS_ART[brief.category]} style={styles.newsImage} resizeMode="cover" accessibilityLabel={brief.title} />
+              <Image source={NEWS_ART[brief.category]} style={styles.newsImage} resizeMode="cover" accessibilityLabel={NEWS_IMAGE_ALTS[brief.category]} />
               <Text style={styles.badge}>{brief.category}</Text>
               <Text style={styles.cardTitle}>{brief.title}</Text>
               <Text style={styles.cardBody}>{brief.summary}</Text>

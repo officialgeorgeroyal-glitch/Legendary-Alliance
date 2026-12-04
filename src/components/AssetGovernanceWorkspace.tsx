@@ -20,6 +20,7 @@ import {
   AssetCategory,
   AssetProposal,
   CATEGORY_DISPLAY_LABELS,
+  CATEGORY_IMAGE_ALT,
   CATEGORY_IMAGE_MAP,
   CapitalPledgeRecord,
   CategoryFilter,
@@ -432,7 +433,7 @@ export default function AssetGovernanceWorkspace() {
                   key={prop.id}
                   className="glass-card overflow-hidden rounded-2xl border border-slate-800 transition-all duration-300 hover:-translate-y-0.5 hover:border-gold-500/40 hover:shadow-xl hover:shadow-emerald-950/30"
                 >
-                  <img src={prop.imageUrl} alt={`${CATEGORY_DISPLAY_LABELS[prop.category]} acquisition`} className="h-44 w-full object-cover" />
+                  <img src={prop.imageUrl} alt={CATEGORY_IMAGE_ALT[prop.category]} className="h-44 w-full object-cover" />
                   <div className="space-y-4 p-5 sm:p-6">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>

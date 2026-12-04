@@ -14,6 +14,7 @@ import {
   AssetCategory,
   AssetProposal,
   CATEGORY_DISPLAY_LABELS,
+  CATEGORY_IMAGE_ALT,
   CATEGORY_IMAGE_MAP,
   CapitalPledgeRecord,
   CategoryFilter,
@@ -55,10 +56,10 @@ const PROPOSAL_CATEGORIES: AssetCategory[] = [
 ];
 
 const CATEGORY_ART: Record<AssetCategory, ImageSourcePropType> = {
-  'Football Club': require('../assets/football-club.png'),
-  'Training Facility': require('../assets/training-academy.png'),
-  'Hospitality Venue': require('../assets/sports-hospitality.png'),
-  'Football Technology': require('../assets/football-technology.png'),
+  'Football Club': require('../assets/football-club-matchball.jpg'),
+  'Training Facility': require('../assets/youth-training-academy.jpg'),
+  'Hospitality Venue': require('../assets/stadium-hospitality-suite.jpg'),
+  'Football Technology': require('../assets/football-technology-analysis.jpg'),
 };
 
 interface ProposalsHubProps {
@@ -444,7 +445,7 @@ export default function ProposalsHub({ isSignedIn }: ProposalsHubProps) {
         const fundingPct = calculateFundingPercentage(item.pledgedEur, item.targetBudgetEur);
         return (
           <View key={item.id} style={styles.card}>
-            <Image source={CATEGORY_ART[item.category]} style={styles.proposalImage} resizeMode="cover" accessibilityLabel={`${CATEGORY_DISPLAY_LABELS[item.category]} acquisition`} />
+            <Image source={CATEGORY_ART[item.category]} style={styles.proposalImage} resizeMode="cover" accessibilityLabel={CATEGORY_IMAGE_ALT[item.category]} />
             <View style={styles.rowBetween}>
               <Text style={styles.badge}>{CATEGORY_DISPLAY_LABELS[item.category]}</Text>
               <Text style={styles.statusBadge}>{item.status}</Text>

@@ -65,10 +65,17 @@ export interface KeyValueStorageAdapter {
 }
 
 export const CATEGORY_IMAGE_MAP: Record<AssetCategory, string> = {
-  'Football Club': '/images/football-club.png',
-  'Training Facility': '/images/training-academy.png',
-  'Hospitality Venue': '/images/sports-hospitality.png',
-  'Football Technology': '/images/football-technology.png',
+  'Football Club': '/images/football-club-matchball.jpg',
+  'Training Facility': '/images/youth-training-academy.jpg',
+  'Hospitality Venue': '/images/stadium-hospitality-suite.jpg',
+  'Football Technology': '/images/football-technology-analysis.jpg',
+};
+
+export const CATEGORY_IMAGE_ALT: Record<AssetCategory, string> = {
+  'Football Club': 'Football on a pitch with a softly blurred stadium background',
+  'Training Facility': 'Modern football academy complex with training pitches',
+  'Hospitality Venue': 'Private stadium hospitality lounge overlooking the pitch',
+  'Football Technology': 'Performance analytics tablet and coaching notes beside a training pitch',
 };
 
 export const CATEGORY_DISPLAY_LABELS: Record<AssetCategory, string> = {
@@ -102,7 +109,7 @@ export const SEED_PROPOSALS: AssetProposal[] = [
     votesAbstain: 11,
     userVote: null,
     createdAt: '2026-11-24',
-    imageUrl: '/images/football-club.png',
+    imageUrl: '/images/football-club-matchball.jpg',
   },
   {
     id: 'PROP-202',
@@ -120,7 +127,7 @@ export const SEED_PROPOSALS: AssetProposal[] = [
     votesAbstain: 7,
     userVote: null,
     createdAt: '2026-11-23',
-    imageUrl: '/images/training-academy.png',
+    imageUrl: '/images/youth-training-academy.jpg',
   },
   {
     id: 'PROP-203',
@@ -138,7 +145,7 @@ export const SEED_PROPOSALS: AssetProposal[] = [
     votesAbstain: 15,
     userVote: null,
     createdAt: '2026-11-21',
-    imageUrl: '/images/sports-hospitality.png',
+    imageUrl: '/images/stadium-hospitality-suite.jpg',
   },
   {
     id: 'PROP-204',
@@ -156,7 +163,7 @@ export const SEED_PROPOSALS: AssetProposal[] = [
     votesAbstain: 4,
     userVote: 'for',
     createdAt: '2026-11-18',
-    imageUrl: '/images/football-technology.png',
+    imageUrl: '/images/football-technology-analysis.jpg',
   },
 ];
 
@@ -290,7 +297,7 @@ export async function fetchLiveProposals(
       userVote:
         myVote === 'for' || myVote === 'against' || myVote === 'abstain' ? myVote : null,
       createdAt: row.created_at ? String(row.created_at).slice(0, 10) : '',
-      imageUrl: CATEGORY_IMAGE_MAP[category] ?? '/images/football-club.png',
+      imageUrl: CATEGORY_IMAGE_MAP[category] ?? '/images/football-club-matchball.jpg',
     };
   });
 }
